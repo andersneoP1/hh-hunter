@@ -7,7 +7,7 @@ from datetime import datetime
 from threading import Lock
 
 from ..api.hh_client import HHClient
-from ..api.ollama_client import OllamaClient
+from ..api.ollama_client import ModelUnavailable, OllamaClient
 from ..api.transport import Access, Control, Missing, Problem
 from ..database import ACTIVE, Store, revision
 from ..demo import samples
@@ -106,16 +106,17 @@ class Pipeline:
     def analyze(self, key, v, p, r, prompt, t, force):
         self.control.check()
         fields = {}
+        ai = self.ai
         try:
             if p.use_ai or p.exclusions or any(x.field == "Балл ИИ" for x in p.rules):
-                if not self.ai:
+                if not ai:
                     self.result(
                         key, MANUAL, "Нет оценки ИИ. " + (self.ai_error or "Включите анализ")
                     )
                     return
                 self.report("Анализ ИИ", v.title)
                 self.db.update(key, ACTIVE[1])
-                a, seconds = self.ai.assess(v, p, r, prompt, self.db, force)
+                a, seconds = ai.assess(v, p, r, prompt, self.db, force)
                 fields = dict(assessment=a, seconds=seconds)
                 if reason := verdict(p, v, a):
                     self.result(key, REJECT, reason, **fields)
@@ -125,8 +126,15 @@ class Pipeline:
                 return
             self.control.check()
             self.db.update(key, ACTIVE[2], **fields)
-            letter = prepare_letter(t, v, r, self.ai)
+            letter = prepare_letter(t, v, r, ai)
             self.result(key, PREPARED, letter=letter, queued=True, **fields)
+        except ModelUnavailable as e:
+            self.result(key, MANUAL, str(e), **fields)
+            if not self.s.fallback:
+                raise
+            self.ai_error = str(e)
+            self.ai = None
+            self.report("Только строгие фильтры", str(e))
         except TooManyErrors:
             raise
         except Problem as e:

@@ -91,3 +91,61 @@ def test_letters(tmp_path):
     path = tmp_path / "test.txt"
     path.write_text("Тест", encoding="cp1251")
     assert import_text(path) == "Тест"
+
+
+def test_stop_interrupts_inference():
+    import asyncio
+    import threading
+
+    from hh_hunter.api.transport import Control, Stopped
+
+    control = Control()
+    started = threading.Event()
+    cancelled = threading.Event()
+
+    async def hang(req):
+        try:
+            started.set()
+            await asyncio.sleep(10)
+        finally:
+            cancelled.set()
+
+    ai = OllamaClient(s, control, httpx.MockTransport(hang))
+    ai.available = [s.model]
+
+    def run():
+        with pytest.raises(Stopped):
+            ai.probe()
+
+    worker = threading.Thread(target=run)
+    worker.start()
+    assert started.wait(3)
+    control.stopped.set()
+    worker.join(timeout=3)
+    assert not worker.is_alive() and cancelled.is_set()
+
+
+def test_timeout_no_duplicate_generation():
+    from hh_hunter.api.ollama_client import ModelUnavailable
+
+    calls = []
+
+    def handler(req):
+        calls.append(req.url.path)
+        raise httpx.ReadTimeout("private")
+
+    ai = OllamaClient(s, transport=httpx.MockTransport(handler))
+    ai.available = [s.model]
+    with pytest.raises(ModelUnavailable):
+        ai.probe()
+    assert calls == ["/api/chat"]
+
+
+def test_transient_model_failure():
+    replies = [
+        httpx.Response(503, headers={"Retry-After": "0"}),
+        httpx.Response(200, json={"message": {"content": '{"result":"Да"}'}}),
+    ]
+    ai = OllamaClient(s, transport=httpx.MockTransport(lambda req: replies.pop(0)))
+    ai.available = [s.model]
+    assert ai.probe() == "Да"

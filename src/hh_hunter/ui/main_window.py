@@ -1,27 +1,375 @@
+import logging
+import time
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from PySide6.QtCore import QUrl
+from PySide6 import QtWidgets as W
+from PySide6.QtCore import QSize, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QLabel, QMainWindow, QPushButton, QVBoxLayout, QWidget
 
-from ..config import MODEL
+from ..api.vault import Vault
+from ..database import Store
+from ..models import DEMO, Profile, Settings
+from ..services.pipeline import Pipeline, Progress, on_schedule
+from .catalog import Catalog
+from .forms import Profiles
+from .home import Home
+from .reports import Events, Statistics
+from .style import DARK, LIGHT, icon, sheet
+from .widgets import Worker, box, btn, combo, glyph, label, line, row, scroll, short
+
+PAGES = [
+    ("Главная", "home"),
+    ("Поиск вакансий", "search"),
+    ("Профили поиска", "layers"),
+    ("Умные фильтры", "filter"),
+    ("Очередь откликов", "queue"),
+    ("Резюме", "resume"),
+    ("Сопроводительные письма", "mail"),
+    ("Локальный ИИ", "ai"),
+    ("История", "history"),
+    ("Статистика", "stats"),
+    ("Журнал событий", "log"),
+    ("Настройки", "settings"),
+]
 
 
-class Window(QMainWindow):
-    def __init__(self, root: Path):
+class Window(W.QMainWindow):
+    def __init__(self, root: Path, smoke=False):
         super().__init__()
-        self.setWindowTitle("HH Hunter")
-        self.resize(820, 510)
-        body = QWidget()
-        self.setCentralWidget(body)
-        layout = QVBoxLayout(body)
-        layout.setContentsMargins(42, 42, 42, 42)
-        self.setStyleSheet(
-            "QWidget {background:#12171e;color:#eef6ff;font:16px 'Segoe UI'} QPushButton {background:#1b65ca;padding:10px;border-radius:8px;}"
+        self.setWindowTitle("HH Hunter  ·  Умный поиск работы с локальным ИИ")
+        self.setWindowIcon(icon("logo", size=64))
+        self.root = root
+        self.smoke = smoke
+        self.db = Store(root / "data" / "hunter.sqlite")
+        self.vault = Vault(root / "data" / "auth.bin")
+        self.s = self.db.settings()
+        self.logfile = RotatingFileHandler(
+            root / "logs" / "hunter.log", maxBytes=256 * 1024, backupCount=3, encoding="utf-8"
         )
-        layout.addWidget(QLabel("<h1>HH Hunter</h1>Умный поиск работы с локальным ИИ"))
-        layout.addWidget(QLabel(f"Тестовый режим   ·   Модель по умолчанию   {MODEL}"))
-        layout.addStretch()
-        folder = QPushButton("Открыть папку данных")
-        folder.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(root))))
-        layout.addWidget(folder)
+        self.logfile.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
+        self.index = 0
+        self.worker = None
+        self.page = None
+        self.paused = self.quitting = self.wipe = False
+        self.latest = Progress("Готов к поиску")
+        self.ai_status = "Не проверено"
+        self.hh_status = "Не проверено" if self.vault.path.exists() else "Нет входа"
+        self.next_run = None
+        self.last_refresh = 0
+        self.resize(1320, 850)
+        self.setMinimumSize(900, 580)
+        screen = self.screen().availableGeometry()
+        self.resize(
+            min(screen.width() - 30, self.width()), min(screen.height() - 35, self.height())
+        )
+        self.shell()
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.schedule)
+        self.timer.start(15000)
+
+    def shell(self):
+        self.c = DARK if self.s.theme == "Тёмная" else LIGHT
+        self.setStyleSheet(sheet(self.c))
+        outer = W.QWidget()
+        outer.setObjectName("base")
+        self.setCentralWidget(outer)
+        layout = box(outer, True, space=0)
+        side = W.QFrame()
+        side.setObjectName("sidebar")
+        side.setFixedWidth(224)
+        sl = box(side, margin=13, space=10)
+        sl.addSpacing(6)
+        sl.addLayout(row(glyph("logo", "", 35), label("HH Hunter", "brand"), None))
+        sl.addSpacing(9)
+        self.nav = []
+        navbody = W.QWidget()
+        nl = box(navbody, space=3)
+        for i, (name, _sym) in enumerate(PAGES):
+            if i in (0, 5, 8):
+                if i:
+                    nl.addSpacing(8)
+                nl.addWidget(label({0: "  ПОИСК", 5: "  МАТЕРИАЛЫ", 8: "  ОБЗОР"}[i], "sub"))
+                nl.addSpacing(3)
+            button = btn("  " + ("Письма" if i == 6 else name), lambda i=i: self.go(i), "nav")
+            button.setIconSize(QSize(18, 18))
+            button.setToolTip(name)
+            button.setCheckable(True)
+            button.setVisible(i in (0, 1, 2, 3, 4, 8, 9, 10))
+            self.nav.append(button)
+            nl.addWidget(button)
+        nl.addStretch()
+        sl.addWidget(scroll(navbody), 1)
+        sl.addWidget(line())
+        self.side_mode = label("", "accent")
+        sl.addWidget(self.side_mode)
+        sl.addWidget(label("Независимый клиент  ·  0.1.0", "muted"))
+        layout.addWidget(side)
+        right = box(space=0)
+        layout.addLayout(right, 1)
+        head = W.QFrame()
+        head.setObjectName("top")
+        h = box(head, True, margin=14, space=13)
+        h.addSpacing(7)
+        self.hh = label()
+        self.ai = label()
+        self.model_label = label("", "muted")
+        self.active_label = label("Профиль", "muted")
+        self.active = combo()
+        self.active.setMinimumWidth(166)
+        self.active.setMaximumWidth(244)
+        self.active.currentIndexChanged.connect(self.activate)
+        h.addWidget(self.hh)
+        h.addWidget(self.ai)
+        h.addWidget(self.model_label)
+        h.addStretch()
+        h.addWidget(self.active_label)
+        h.addWidget(self.active)
+        right.addWidget(head)
+        content = box(margin=22, space=15)
+        right.addLayout(content, 1)
+        self.title = label("", "title")
+        self.run_btn = btn("Запустить", self.start, "primary", "play")
+        self.pause_btn = btn("Пауза", self.pause, "", "pause")
+        self.stop_btn = btn("Стоп", self.stop, "danger", "stop")
+        self.state = label("", "muted")
+        content.addLayout(
+            row(self.title, None, self.state, self.run_btn, self.pause_btn, self.stop_btn)
+        )
+        self.message = label("", "badge", True)
+        self.message.hide()
+        content.addWidget(self.message)
+        self.timeout = QTimer(self)
+        self.timeout.setSingleShot(True)
+        self.timeout.timeout.connect(self.message.hide)
+        self.holder = box()
+        content.addLayout(self.holder, 1)
+        self.page = None
+        self.reload_profiles()
+        self.go(self.index)
+        self.resize_controls()
+
+    def resize_controls(self):
+        self.model_label.setVisible(self.width() >= 1160)
+        self.active_label.setVisible(self.width() >= 1060)
+        self.state.setVisible(self.width() >= 1210)
+        self.title.setStyleSheet("font-size:21px" if self.width() < 1070 else "")
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if hasattr(self, "model_label"):
+            self.resize_controls()
+
+    def profile(self):
+        return self.db.find(Profile, self.s.active, True)
+
+    def reload_profiles(self):
+        profiles = self.db.items(Profile)
+        self.active.blockSignals(True)
+        self.active.clear()
+        for p in profiles:
+            self.active.addItem(p.name + ("" if p.enabled else " (выкл.)"), p.id)
+        self.active.setCurrentIndex(max(0, self.active.findData(self.s.active)))
+        self.active.blockSignals(False)
+        if self.active.currentData() != self.s.active:
+            self.save_settings(active=self.active.currentData() or "")
+
+    def activate(self):
+        if self.active.currentData():
+            self.save_settings(active=self.active.currentData())
+            self.latest = Progress("Готов к поиску")
+            self.go(self.index)
+
+    def save_settings(self, **changes):
+        self.s = Settings.model_validate({**self.s.model_dump(), **changes})
+        self.db.save(self.s)
+        self.status()
+
+    def go(self, index):
+        self.index = index
+        name = PAGES[index][0]
+        self.title.setText("Письма" if index == 6 and self.width() < 1150 else name)
+        for i, b in enumerate(self.nav):
+            b.setChecked(i == index)
+            b.setIcon(icon(PAGES[i][1], self.c["accent" if i == index else "muted"]))
+        old = self.holder.takeAt(0) if self.holder.count() else None
+        if old:
+            old.widget().hide()
+            old.widget().deleteLater()
+        self.page = self.make_page(index)
+        self.holder.addWidget(scroll(self.page))
+        self.status()
+
+    def make_page(self, index):
+        if index in (1, 4, 8):
+            return Catalog(self, index)
+        if index in (2, 3):
+            return Profiles(self, index == 3)
+        if index == 9:
+            return Statistics(self)
+        if index == 10:
+            return Events(self)
+        if index == 0:
+            return Home(self)
+        raise ValueError("Раздел недоступен")
+
+    def status(self):
+        for w, name, status in [
+            (self.hh, "HH.ru", self.hh_status),
+            (self.ai, "Ollama", self.ai_status),
+        ]:
+            w.setText(f"●  {name}   {status}")
+            w.setStyleSheet(
+                "font-size:13px;color:" + self.c["accent" if status == "Подключено" else "muted"]
+            )
+        self.side_mode.setText(f"{self.s.source}  ·  {self.s.mode}")
+        short(self.model_label, self.s.model, 176)
+        busy = self.worker is not None
+        short(self.state, "Пауза" if self.paused else self.latest.stage, 142)
+        self.active.setEnabled(not busy)
+        self.pause_btn.setEnabled(busy)
+        self.pause_btn.setText("Продолжить" if self.paused else "Пауза")
+        self.stop_btn.setEnabled(busy or bool(self.next_run))
+        self.run_btn.setEnabled(not busy)
+        if isinstance(self.page, Home):
+            self.page.update_status()
+
+    def note(self, message, error=False):
+        self.message.setText(message)
+        self.message.setStyleSheet("color:" + self.c["red" if error else "accent"])
+        self.message.show()
+        self.timeout.start(11000 if error else 5500)
+
+    def log(self, level, event):
+        # Only pass fixed diagnostic labels or numeric summaries, never exception or job text.
+        self.db.log(level, event)
+        self.logfile.emit(logging.LogRecord("hunter", 20, "", 0, f"{level} {event}", (), None))
+
+    def open(self, path):
+        return QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+    def idle(self):
+        if self.worker:
+            self.note("Дождитесь завершения операции или нажмите «Стоп».", True)
+            return False
+        return True
+
+    def work(self, stage, task, success=None, failed=None):
+        if not self.idle():
+            return False
+        self.latest = Progress(stage)
+        self.message.hide()
+        self.log("INFO", stage)
+        self.worker = Worker(task)
+        self.worker.progress.connect(self.progress)
+        self.worker.finished.connect(self.finished)
+        self.success = success
+        self.failed = failed
+        self.stage = stage
+        self.worker.start()
+        self.status()
+        return True
+
+    def progress(self, progress):
+        self.latest = progress
+        if progress.stage == "Поиск вакансий" and self.s.source != DEMO:
+            self.hh_status = "Подключено"
+        if progress.stage == "Анализ ИИ":
+            self.ai_status = "Подключено"
+        if progress.stage == "Только строгие фильтры":
+            self.ai_status = "Недоступно"
+            self.note(progress.info, True)
+        self.status()
+        if time.monotonic() - self.last_refresh > 0.65 and isinstance(self.page, Home):
+            self.page.refresh()
+            self.last_refresh = time.monotonic()
+
+    def finished(self):
+        worker = self.worker
+        self.worker = None
+        self.paused = False
+        worker.deleteLater()
+        if self.quitting:
+            self.close()
+            return
+        if worker.cancelled:
+            self.latest = Progress(
+                "Остановлено", self.latest.done, self.latest.total, "Новые задачи не создаются"
+            )
+            self.log("WARNING", "Операция остановлена")
+        elif worker.error:
+            self.latest = Progress("Ошибка", info=worker.error)
+            self.log("ERROR", self.stage + " · Сбой")
+            self.note(worker.error, True)
+            if self.failed:
+                self.failed(worker.error)
+        else:
+            self.log("SUCCESS", self.stage + " · Завершено")
+            if self.latest.stage != "Готово":
+                self.latest = Progress("Готово", 1, 1, self.stage)
+            if self.success:
+                self.success(worker.result)
+        self.status()
+        if isinstance(self.page, Home):
+            self.page.refresh()
+
+    def start(self, profiles=None, selection=None):
+        if not self.idle():
+            return
+        profiles = (
+            profiles if profiles is not None else ([self.profile()] if self.profile() else [])
+        )
+        if not profiles:
+            self.note("Сначала создайте профиль поиска", True)
+            return
+        self.next_run = None
+
+        def search(control, emit):
+            return Pipeline(self.db, self.vault, control, emit).run(profiles, selection)
+
+        def done(summary):
+            self.note(summary)
+            self.log("INFO", summary)
+            if self.s.repeat and not selection:
+                self.next_run = time.time() + self.s.repeat * 60
+                self.again = [p.id for p in profiles]
+            self.go(self.index)
+
+        self.work("Поиск и анализ", search, done)
+
+    def pause(self):
+        if self.worker:
+            self.paused = not self.paused
+            if self.paused:
+                self.worker.control.paused.set()
+            else:
+                self.worker.control.paused.clear()
+            self.status()
+
+    def stop(self):
+        self.next_run = None
+        if self.worker:
+            self.worker.control.stopped.set()
+            self.latest.stage = "Остановка…"
+            self.paused = False
+            self.note("Остановка после текущего запроса. Новые задачи отменены.")
+        self.status()
+
+    def schedule(self):
+        if (
+            self.next_run
+            and time.time() >= self.next_run
+            and not self.worker
+            and on_schedule(self.s)
+            and not W.QApplication.activeModalWidget()
+        ):
+            self.start([p for p in self.db.items(Profile) if p.id in self.again])
+
+    def closeEvent(self, e):
+        if self.worker:
+            self.quitting = True
+            self.stop()
+            e.ignore()
+            return
+        self.logfile.close()
+        super().closeEvent(e)

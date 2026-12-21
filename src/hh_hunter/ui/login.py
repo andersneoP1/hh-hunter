@@ -9,7 +9,7 @@ from PySide6.QtNetwork import QHostAddress, QTcpServer
 
 from ..api.hh_client import CALLBACK, HHClient, OAuth
 from ..api.transport import Problem
-from .widgets import box, btn, label, row
+from .widgets import ask, box, btn, label, row
 
 
 class Pending:
@@ -49,6 +49,8 @@ class Login(W.QDialog):
                 None,
             )
         )
+        self.app_only = W.QCheckBox("Только поиск по готовому токену приложения из dev.hh.ru")
+        layout.addWidget(self.app_only)
         form = W.QFormLayout()
         form.setSpacing(10)
         layout.addLayout(form)
@@ -58,13 +60,14 @@ class Login(W.QDialog):
             ("client_id", "Client ID"),
             ("secret", "Client Secret"),
             ("redirect", "Redirect URI"),
+            ("access", "Токен приложения"),
         ]:
             w = W.QLineEdit()
             if key == "redirect":
                 w.setText(CALLBACK)
             if key == "contact":
                 w.setPlaceholderText("E-mail для HH-User-Agent")
-            if key == "secret":
+            if key in ("secret", "access"):
                 w.setEchoMode(W.QLineEdit.Password)
             self.fields[key] = w
             form.addRow(title, w)
@@ -96,12 +99,43 @@ class Login(W.QDialog):
         self.oauth = None
         self.waiting = False
 
+        def switch(enabled):
+            self.server.close()
+            self.oauth = None
+            self.submit.setEnabled(False)
+            for k, edit in self.fields.items():
+                form.setRowVisible(edit, k == "contact" or (k == "access") == enabled)
+            self.launch.setText("Проверить и сохранить токен" if enabled else "Войти в браузере")
+            self.location.setVisible(not enabled)
+            self.submit.setVisible(not enabled)
+            self.feedback.setText(
+                "Для истории и резюме нужен вход соискателя."
+                if enabled
+                else "При локальном Redirect URI приложение примет ответ автоматически."
+            )
+
+        self.app_only.toggled.connect(switch)
+        switch(False)
+
     def start(self):
         self.server.close()
         if not self.agree.isChecked():
             self.feedback.setText("Для подключения требуется согласие с офертой")
             return
         fields = {k: w.text().strip() for k, w in self.fields.items()}
+        if self.win.vault.path.exists() and not ask(
+            self,
+            "Заменить текущее подключение при успешной проверке? Используйте тот же аккаунт, чтобы не смешивать данные.",
+        ):
+            return
+        if self.app_only.isChecked():
+            if not fields["access"]:
+                self.feedback.setText("Укажите токен приложения")
+                return
+            self.pending = Pending({k: fields[k] for k in ("contact", "access")})
+            self.finish("")
+            return
+        fields.pop("access")
         if not all(fields.values()):
             self.feedback.setText("Заполните все поля")
             return
@@ -155,17 +189,29 @@ class Login(W.QDialog):
             self.finish(self.oauth.redirect + "?" + path.partition("?")[2])
 
     def finish(self, location):
-        if not self.oauth or self.waiting or not self.agree.isChecked():
+        if (
+            (not self.oauth and not self.app_only.isChecked())
+            or self.waiting
+            or not self.agree.isChecked()
+        ):
             return
         self.waiting = True
         self.location.clear()
         self.launch.setEnabled(False)
-        self.feedback.setText("Проверяем права соискателя…")
+        self.feedback.setText("Проверяем доступ…")
+        self.app_only.setEnabled(False)
+        self.submit.setEnabled(False)
+        application = self.app_only.isChecked()
 
         def task(control, emit):
             hh = HHClient(self.pending, self.win.db, control, interval=self.win.s.interval)
             try:
-                hh.exchange(self.oauth, location)
+                if application:
+                    if not hh.check_search().get("is_application"):
+                        raise Problem("Требуется токен приложения")
+                else:
+                    hh.exchange(self.oauth, location)
+                    self.pending.data.pop("secret", None)
                 self.win.vault.write(self.pending.data)
             finally:
                 hh.close()
@@ -178,6 +224,8 @@ class Login(W.QDialog):
 
         def fail(error):
             self.waiting = False
+            self.app_only.setEnabled(True)
+            self.submit.setEnabled(True)
             self.launch.setEnabled(True)
             self.feedback.setText(error)
 

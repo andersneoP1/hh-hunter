@@ -14,6 +14,8 @@ def money_filter(p: Profile, v: Vacancy) -> str:
     def norm(x):
         return x.upper().replace("RUB", "RUR")
 
+    if p.pay_period != v.pay_period:
+        return "Другой период оплаты"
     if norm(v.currency) != norm(p.currency):
         return "Другая валюта"
     if p.tax != "Любой" and v.gross is not (p.tax == "До налогов"):

@@ -30,7 +30,7 @@ def vacancy(data):
     try:
         employer = data.get("employer") or {}
         region = data.get("area") or {}
-        pay = data.get("salary") or data.get("salary_range") or {}
+        pay = data.get("salary_range") or data.get("salary") or {}
         snippet = data.get("snippet") or {}
         return Vacancy(
             id=str(data["id"]),
@@ -43,6 +43,7 @@ def vacancy(data):
             low=pay.get("from"),
             high=pay.get("to"),
             gross=pay.get("gross"),
+            pay_period=(pay.get("mode") or {}).get("id", "MONTH"),
             currency=pay.get("currency") or "",
             formats=names(data.get("work_format")),
             experience=(data.get("experience") or {}).get("name", ""),
@@ -143,6 +144,11 @@ class HHClient(Transport):
         return self.me()
 
     def get(self, path, params=None):
+        if not (
+            (path.startswith("/") and not path.startswith("//"))
+            or path.startswith("https://api.hh.ru/")
+        ):
+            raise Access("Отклонён адрес вне API HH.ru")
         if not self.auth.get("access"):
             raise Access("Подключите приложение через настройки HH.ru")
         for attempt in range(2):
@@ -174,6 +180,12 @@ class HHClient(Transport):
                     continue
             return self.read(response)
         raise Access("Войдите в HH.ru повторно")
+
+    def check_search(self):
+        me = self.get("/me")
+        if not me.get("is_applicant") and not me.get("is_application"):
+            raise Access("Ожидается токен приложения или соискателя")
+        return me
 
     def me(self):
         me = self.get("/me")

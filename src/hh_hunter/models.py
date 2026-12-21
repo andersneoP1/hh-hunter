@@ -111,6 +111,7 @@ class Profile(Named):
     logic: Literal["И", "ИЛИ"] = "И"
     match: Literal["Часть слова", "Целое слово", "Точно", "Регулярное выражение"] = "Часть слова"
     case: bool = False
+    pay_period: str = "MONTH"
     salary_min: Money = 0
     salary_max: Money = 0
     currency: str = Field("RUR", pattern="^[A-Za-z]{3}$")
@@ -152,6 +153,8 @@ class Profile(Named):
 
     @model_validator(mode="after")
     def valid(self) -> Self:
+        if any(not a.isascii() or not a.isdigit() for a in self.areas):
+            raise ValueError("Для регионов нужны числовые коды из справочника HH.ru")
         if self.salary_max and self.salary_max < self.salary_min:
             raise ValueError("Максимум зарплаты меньше минимума")
         if not self.fields and (self.mandatory or self.forbidden):
@@ -245,6 +248,7 @@ class Vacancy(Model):
     employment: list[str] = []
     schedules: list[str] = []
     published: datetime | None = None
+    pay_period: str = "MONTH"
     archived: bool = False
     applied: bool = False
     test: bool = False
@@ -281,4 +285,11 @@ class Vacancy(Model):
             base.replace(",", "\u202f")
             + " "
             + ("₽" if self.currency in ("RUR", "RUB") else self.currency)
+            + {
+                "MONTH": "",
+                "SHIFT": " / смена",
+                "HOUR": " / ч",
+                "SERVICE": " / услуга",
+                "FLY_IN_FLY_OUT": " / вахта",
+            }.get(self.pay_period, " / " + self.pay_period)
         )

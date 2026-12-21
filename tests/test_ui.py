@@ -97,3 +97,36 @@ def test_restore(window):
     db.save(Profile(name="Extra"))
     restore(db, file)
     assert len(db.items(Profile)) == 3
+
+
+def test_login_callback(window, app, monkeypatch):
+    import socket
+
+    from PySide6.QtGui import QDesktopServices
+
+    from hh_hunter.ui.login import Login
+
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: True)
+    with socket.socket() as test_socket:
+        test_socket.bind(("127.0.0.1", 0))
+        port = test_socket.getsockname()[1]
+    d = Login(window)
+    d.fields["contact"].setText("example@example.org")
+    d.fields["client_id"].setText("demo")
+    d.fields["secret"].setText("demo")
+    d.fields["redirect"].setText(f"http://127.0.0.1:{port}/callback")
+    d.agree.setChecked(True)
+    d.start()
+    assert d.server.isListening()
+    locations = []
+    monkeypatch.setattr(d, "finish", locations.append)
+    with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
+        sock.sendall(b"GET /callback?code=demo HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        for _ in range(10):
+            app.processEvents()
+            time.sleep(0.01)
+    assert locations and locations[0].endswith("/callback?code=demo")
+    d.server.close()
+    d.app_only.setChecked(True)
+    assert d.fields["secret"].isHidden() and not d.fields["access"].isHidden()
+    d.close()

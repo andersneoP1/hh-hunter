@@ -2,7 +2,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QLibraryInfo, QLocale, QLockFile, QTimer, QTranslator
+from PySide6.QtCore import QLibraryInfo, QLocale, QLockFile, Qt, QTimer, QTranslator
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from .config import local_root, prepare
@@ -29,9 +29,20 @@ def main():
             )
             return 1
         window = Window(root, smoke)
-        window.show()
         if smoke:
-            QTimer.singleShot(400, window.close)
+            from .smoke import verify
+
+            window.setAttribute(Qt.WA_DontShowOnScreen)
+            try:
+                verify(window, app)
+            except Exception:
+                window.close()
+                lock.unlock()
+                if not getattr(sys, "frozen", False):
+                    raise
+                return 2
+            QTimer.singleShot(300, window.close)
+        window.show()
         result = app.exec()
         lock.unlock()
         return result

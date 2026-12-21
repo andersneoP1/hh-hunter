@@ -164,8 +164,12 @@ class Options(W.QWidget):
         run_hh(
             self.win,
             "Проверка HH.ru",
-            "me",
-            lambda _: self.win.note("Учётная запись соискателя доступна"),
+            "check_search",
+            lambda user: self.win.note(
+                "Доступ соискателя"
+                if user.get("is_applicant")
+                else "Доступ приложения · только поиск"
+            ),
         )
 
     def refs(self):

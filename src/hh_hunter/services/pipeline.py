@@ -41,6 +41,10 @@ def on_schedule(s):
     return hour >= s.start_hour or hour < s.end_hour
 
 
+class TooManyErrors(Problem):
+    pass
+
+
 class Pipeline:
     def __init__(
         self,
@@ -82,7 +86,7 @@ class Pipeline:
                 self.streak = 0
             self.report(status, reason)
             if self.streak >= self.s.max_errors:
-                raise Problem("Достигнут предел последовательных ошибок")
+                raise TooManyErrors("Достигнут предел последовательных ошибок")
 
     def model(self, stack):
         if self.ai is None and not self.ai_error:
@@ -122,9 +126,9 @@ class Pipeline:
             self.db.update(key, ACTIVE[2], **fields)
             letter = prepare_letter(t, v, r, self.ai)
             self.result(key, PREPARED, letter=letter, queued=True, **fields)
+        except TooManyErrors:
+            raise
         except Problem as e:
-            if str(e) == "Достигнут предел последовательных ошибок":
-                raise
             self.result(key, MANUAL, str(e), **fields)
         except ValueError:
             self.result(key, SKIP, "Вакансия уже в очереди другого профиля", **fields)
@@ -193,13 +197,13 @@ class Pipeline:
                         self.vault, self.db, self.control, interval=self.s.interval
                     )
                     stack.callback(self.hh.close)
-                    self.hh.me()
+                    self.hh.check_search()
                 tasks = []
                 for p in profiles:
                     self.control.check()
                     rid = p.resume or self.s.default_resume
                     r = self.db.find(Resume, rid)
-                    if rid and not r:
+                    if rid and (not r or r.status.startswith("Недоступно")):
                         raise Problem("Выбранное резюме недоступно. Проверьте профиль")
                     prompt = self.db.find(Prompt, p.prompt, True)
                     template = self.db.find(Template, p.template, True)

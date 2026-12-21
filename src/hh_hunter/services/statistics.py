@@ -22,7 +22,16 @@ def summarize(jobs):
             salary["Нет суммы"] += 1
         else:
             start = bound // 50000 * 50
-            salary[f"{start}–{start + 50} тыс. {v.currency}"] += 1
+            salary[
+                f"{start}–{start + 50} тыс. {v.currency}"
+                + {
+                    "MONTH": "",
+                    "HOUR": " / ч",
+                    "SHIFT": " / смена",
+                    "SERVICE": " / услуга",
+                    "FLY_IN_FLY_OUT": " / вахта",
+                }.get(v.pay_period, " / " + v.pay_period)
+            ] += 1
     return {
         "Найдено": len({j["vacancy"] for j in jobs}),
         "Оценок": len(scored),

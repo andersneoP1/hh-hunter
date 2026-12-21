@@ -136,3 +136,25 @@ def test_dpapi(tmp_path):
     assert vault.read()["test"] == "dummy-secret-text"
     vault.clear()
     assert not vault.read()
+
+
+def test_pay_period_and_app_token():
+    from hh_hunter.api.hh_client import vacancy
+    from hh_hunter.services.filters import reject
+
+    hh = client(lambda r: httpx.Response(200, json={"is_application": True}))
+    assert hh.check_search()["is_application"]
+    with pytest.raises(Access):
+        hh.resumes()
+    with pytest.raises(Access):
+        hh.get("https://example.org/")
+    job = vacancy(
+        {
+            "id": "1",
+            "name": "Dev",
+            "salary_range": {"from": 1200, "currency": "RUR", "mode": {"id": "HOUR"}},
+        }
+    )
+    assert reject(Profile(name="monthly"), job) == "Другой период оплаты"
+    assert not reject(Profile(name="hourly", pay_period="HOUR"), job)
+    assert job.salary.endswith("/ ч")

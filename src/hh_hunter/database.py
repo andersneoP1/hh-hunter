@@ -85,7 +85,7 @@ class Store:
                         name="Демо · Разработка",
                         enabled=False,
                         queries=["разработчик"],
-                        formats=["Удалённо"],
+                        formats=["Из дома"],
                     ),
                     Prompt(name="Основная инструкция"),
                     Template(name="Короткое письмо"),

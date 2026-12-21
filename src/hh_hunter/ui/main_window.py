@@ -326,6 +326,7 @@ class Window(W.QMainWindow):
                 self.latest = Progress("Готово", 1, 1, self.stage)
             if self.success:
                 self.success(worker.result)
+        self.success = self.failed = None
         self.status()
         if isinstance(self.page, Home):
             self.page.refresh()

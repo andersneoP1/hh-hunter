@@ -32,8 +32,20 @@ def licenses():
     folder = APP / "licenses"
     shutil.copytree(ROOT / "licenses", folder, dirs_exist_ok=True)
     shutil.copy(ROOT / "LICENSE", APP)
-    shutil.copy(ROOT / "README.md", APP)
-    for name in ("INSTALLATION", "USER_GUIDE", "HH_API_SETUP", "OLLAMA_SETUP", "TROUBLESHOOTING"):
+    for document in ("README.md", "CHANGELOG.md", "DEVELOPMENT_STATUS.md", "SECURITY.md"):
+        shutil.copy(ROOT / document, APP)
+    pictures = APP / "docs" / "screenshots"
+    pictures.mkdir(parents=True, exist_ok=True)
+    for name in ("home", "search", "queue", "statistics", "model", "assessment"):
+        shutil.copy(ROOT / "docs" / "screenshots" / (name + ".png"), pictures)
+    for name in (
+        "INSTALLATION",
+        "USER_GUIDE",
+        "HH_API_SETUP",
+        "OLLAMA_SETUP",
+        "TROUBLESHOOTING",
+        "ARCHITECTURE",
+    ):
         file = ROOT / "docs" / (name + ".md")
         if file.exists():
             (APP / "docs").mkdir(exist_ok=True)

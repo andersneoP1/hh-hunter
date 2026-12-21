@@ -10,6 +10,7 @@ from pathlib import Path
 from .models import (
     FINAL,
     LIVE,
+    LOCAL,
     MANUAL,
     PENDING,
     PREPARED,
@@ -252,6 +253,13 @@ class Store:
                 "INSERT OR REPLACE INTO ai_assessments VALUES(?,?,?)",
                 (key, result.model_dump_json(), time.time()),
             )
+
+    def local_vacancies(self):
+        with self.connect() as db:
+            return [
+                Vacancy.model_validate_json(r[0])
+                for r in db.execute("SELECT data FROM vacancies WHERE source=?", (LOCAL,))
+            ]
 
     def jobs(self, source, since=0, profile=""):
         with self.connect() as db:

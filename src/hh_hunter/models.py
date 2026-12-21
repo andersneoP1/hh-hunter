@@ -25,6 +25,7 @@ ERROR = "Ошибка"
 UNKNOWN = "Результат неизвестен"
 FINAL = (SENT, UNKNOWN, "Приглашение", "Отказ")
 DEMO = "Демо"
+LOCAL = "Из текста"
 LIVE = "HH.ru"
 TEST = "Тестовый"
 SEMI = "Полуавтоматический"
@@ -189,7 +190,7 @@ class Profile(Named):
 
 
 class Settings(Model):
-    source: Literal["Демо", "HH.ru"] = DEMO
+    source: Literal["Демо", "HH.ru", "Из текста"] = DEMO
     mode: Literal["Тестовый", "Полуавтоматический"] = TEST
     theme: Literal["Тёмная", "Светлая"] = "Тёмная"
     model: Short = MODEL
@@ -232,7 +233,7 @@ class Assessment(Model):
 
 
 class Vacancy(Model):
-    id: str = Field(pattern=r"^(demo-)?[0-9]{1,20}$")
+    id: str = Field(pattern=r"^(demo-|note-|local-)?[0-9]{1,20}$")
     title: Short
     company: str = ""
     employer: str = ""
@@ -259,6 +260,8 @@ class Vacancy(Model):
 
     @property
     def source(self):
+        if self.id.startswith(("note-", "local-")):
+            return LOCAL
         return DEMO if self.id.startswith("demo-") else LIVE
 
     @property
@@ -267,6 +270,8 @@ class Vacancy(Model):
 
     @property
     def url(self):
+        if self.id.startswith("local-"):
+            return f"https://hh.ru/vacancy/{self.id[6:]}"
         return f"https://hh.ru/vacancy/{self.id}" if self.source == LIVE else ""
 
     @property

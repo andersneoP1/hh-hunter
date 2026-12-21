@@ -5,7 +5,7 @@ from PySide6 import QtWidgets as W
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 
-from ..models import DEMO, SEMI, TEST, UNKNOWN
+from ..models import DEMO, LIVE, SEMI, TEST, UNKNOWN
 from ..services.pipeline import Progress
 from .forms import Form
 from .library import run_hh
@@ -49,7 +49,7 @@ class Options(W.QWidget):
         layout.addWidget(f)
         f.tab(
             "Приложение",
-            "Демо использует вымышленные вакансии. HH.ru требует подключения. В тестовом режиме отклики не отправляются.",
+            "Демо использует вымышленные вакансии. Для собственных вакансий без API выберите «Из текста». HH.ru требует подключения. В тестовом режиме отклики не отправляются.",
         )
         f.add("source", "Источник вакансий")
         mode = f.add("mode", "Режим")
@@ -141,8 +141,8 @@ class Options(W.QWidget):
     def save(self):
         if not self.win.idle() or not (s := self.form.read()):
             return
-        if s.mode == SEMI and s.source == DEMO:
-            self.form.fail("Демо доступно только в тестовом режиме")
+        if s.mode == SEMI and s.source != LIVE:
+            self.form.fail("Демо и локальная коллекция доступны только в тестовом режиме")
             return
         if s.start_hour == s.end_hour:
             self.form.fail("Задайте разные часы начала и окончания")

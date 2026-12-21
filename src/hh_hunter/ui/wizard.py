@@ -2,7 +2,7 @@ from pathlib import Path
 
 from PySide6 import QtWidgets as W
 
-from ..models import DEMO, LIVE, SEMI, TEST, Profile, Resume
+from ..models import DEMO, LIVE, LOCAL, SEMI, TEST, Profile, Resume
 from ..services.documents import import_text
 from .library import run_ai, select_file, sync_resumes
 from .login import Login
@@ -38,7 +38,7 @@ class Wizard(W.QDialog):
         self.name = W.QLineEdit(p.name if p else "Первый поиск")
         self.query = W.QLineEdit("; ".join(p.queries) if p else "")
         self.query.setPlaceholderText("Запросы через «;» или оставьте поле пустым")
-        self.source = combo([DEMO, LIVE], win.s.source)
+        self.source = combo([DEMO, LIVE, LOCAL], win.s.source)
         self.mode = combo([TEST, SEMI], TEST)
         self.text = W.QPlainTextEdit()
         self.text.setPlaceholderText("Или вставьте текст. Он сохранится в новом локальном резюме.")
@@ -126,7 +126,7 @@ class Wizard(W.QDialog):
         if (
             i == 8
             and self.mode.currentData() == SEMI
-            and (self.source.currentData() == DEMO or not self.win.vault.path.exists())
+            and (self.source.currentData() != LIVE or not self.win.vault.path.exists())
         ):
             self.message.setText("Полуавтоматический режим доступен только с подключённым HH.ru")
             return

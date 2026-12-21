@@ -14,6 +14,7 @@ from ..demo import samples
 from ..models import (
     ERROR,
     LIVE,
+    LOCAL,
     MANUAL,
     PREPARED,
     REJECT,
@@ -223,6 +224,12 @@ class Pipeline:
                             for j in selection
                             if j["profile"] == p.id and j["source"] == self.s.source
                         ]
+                    elif self.s.source == LOCAL:
+                        jobs = self.db.local_vacancies()
+                        if not jobs:
+                            raise Problem(
+                                "Добавьте вакансию через «Вставить текст» в разделе поиска"
+                            )
                     else:
                         jobs = self.hh.search(p) if self.hh else samples(p)
                     for v in jobs:

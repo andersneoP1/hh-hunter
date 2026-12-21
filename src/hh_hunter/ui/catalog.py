@@ -7,11 +7,14 @@ from ..api.ollama_client import OllamaClient
 from ..api.transport import Problem
 from ..models import (
     LIVE,
+    LOCAL,
     MANUAL,
+    PENDING,
     PREPARED,
     SEMI,
     SENT,
     SKIP,
+    TEST,
     UNKNOWN,
     Profile,
     Resume,
@@ -19,6 +22,7 @@ from ..models import (
 )
 from ..services.documents import prepare_letter
 from ..services.filters import reject, verdict
+from .manual import Paste
 from .widgets import ask, box, btn, combo, fill, label, row, selected, table
 
 COLUMNS = [
@@ -93,6 +97,8 @@ class Catalog(W.QWidget):
             a.toggled.connect(lambda checked, i=i: self.toggle(i, checked))
         columns.setMenu(menu)
         top.addWidget(columns)
+        if index == 1:
+            top.addWidget(btn("Вставить текст", self.paste, "", "plus"))
         layout.addLayout(top)
         self.t = table(COLUMNS)
         for i, width in enumerate([240, 150, 157, 125, 137, 165, 145, 55, 188, 220, 170]):
@@ -119,6 +125,28 @@ class Catalog(W.QWidget):
         self.status.currentIndexChanged.connect(self.apply)
         self.profile.currentIndexChanged.connect(self.apply)
         self.reload()
+
+    def paste(self):
+        win = self.win
+        if not win.idle():
+            return
+        profile = win.profile()
+        if not profile or not profile.enabled:
+            win.note("Выберите включённый профиль", True)
+            return
+        d = Paste(win)
+        if not d.exec():
+            return
+        if any(v.id == d.job.id for v in win.db.local_vacancies()):
+            win.note("Вакансия уже добавлена. Откройте её в коллекции «Из текста».", True)
+            return
+        win.next_run = None
+        win.save_settings(source=LOCAL, mode=TEST)
+        key = win.db.register(d.job, profile, profile.resume or win.s.default_resume, "local")
+        if key:
+            win.db.update(key, PENDING)
+            win.go(1)
+            win.start([profile], [win.db.job(key)])
 
     def toggle(self, i, checked):
         self.t.setColumnHidden(i, not checked)

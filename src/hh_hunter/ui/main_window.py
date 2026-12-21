@@ -9,7 +9,7 @@ from PySide6.QtGui import QDesktopServices
 
 from ..api.vault import Vault
 from ..database import Store
-from ..models import DEMO, Profile, Resume, Settings, Template
+from ..models import LIVE, Profile, Resume, Settings, Template
 from ..services.pipeline import Pipeline, Progress, on_schedule
 from .catalog import Catalog
 from .forms import Profiles
@@ -289,7 +289,7 @@ class Window(W.QMainWindow):
 
     def progress(self, progress):
         self.latest = progress
-        if progress.stage == "Поиск вакансий" and self.s.source != DEMO:
+        if progress.stage == "Поиск вакансий" and self.s.source == LIVE:
             self.hh_status = "Подключено"
         if progress.stage == "Анализ ИИ":
             self.ai_status = "Подключено"

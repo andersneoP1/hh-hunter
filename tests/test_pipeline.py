@@ -78,3 +78,24 @@ def test_missing_ai(tmp_path):
     db.save(db.settings().model_copy(update={"fallback": False}))
     with pytest.raises(Problem):
         Pipeline(db, None, Control(), ai_factory=Offline).run([db.items(Profile)[0]])
+
+
+def test_pasted(tmp_path, monkeypatch):
+    from hh_hunter.models import LIVE, LOCAL
+    from hh_hunter.ui.manual import from_text
+
+    def guard(*args, **kwargs):
+        pytest.fail("unexpected network")
+
+    monkeypatch.setattr(httpx.Client, "send", guard)
+    db = Store(tmp_path / "db")
+    db.save(db.settings().model_copy(update={"source": LOCAL}))
+    p = db.items(Profile)[0]
+    with pytest.raises(ValueError):
+        from_text("test", "test", "QA", "https://example.org/vacancy/42")
+    v = from_text("Test", "Example", "QA", "https://kazan.hh.ru/vacancy/42?from=feed")
+    assert v.url == "https://hh.ru/vacancy/42" and v.source == LOCAL
+    assert from_text("Test", "Example", "QA").url == ""
+    key = db.register(v, p, "", "paste")
+    Pipeline(db, None, Control(), ai_factory=AI).run([p], [db.job(key)])
+    assert db.job(key)["queued"] and not db.jobs(LIVE) and not db.jobs(DEMO)

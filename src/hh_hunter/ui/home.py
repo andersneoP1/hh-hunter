@@ -137,7 +137,7 @@ class Home(W.QWidget):
         win = self.win
         s = win.s
         self.mode.setText(
-            ("ДЕМО-ДАННЫЕ" if s.source == DEMO else "HH.RU")
+            ("ДЕМО-ДАННЫЕ" if s.source == DEMO else s.source.upper())
             + "    /    "
             + s.mode.upper()
             + " РЕЖИМ"

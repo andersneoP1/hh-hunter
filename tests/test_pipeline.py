@@ -99,3 +99,37 @@ def test_pasted(tmp_path, monkeypatch):
     key = db.register(v, p, "", "paste")
     Pipeline(db, None, Control(), ai_factory=AI).run([p], [db.job(key)])
     assert db.job(key)["queued"] and not db.jobs(LIVE) and not db.jobs(DEMO)
+
+
+def test_changed_rules_and_overview(tmp_path):
+    db = Store(tmp_path / "db")
+    p = Profile(name="p", titles=["Python"])
+    db.save(p)
+    Pipeline(db, None, Control(), ai_factory=AI).run([p])
+    assert db.overview(DEMO)["queued"] == 1
+    p.threshold = 99
+    Pipeline(db, None, Control(), ai_factory=AI).run([p])
+    counts = db.overview(DEMO)
+    assert counts["queued"] == 0 and counts["skipped"] == 8 and counts["total"] == 8
+    assert len(db.jobs(DEMO)) == 8
+
+
+def test_pause_and_stop():
+    import threading
+
+    c = Control()
+    c.paused.set()
+    exited = threading.Event()
+
+    def task():
+        try:
+            c.check()
+        except Stopped:
+            exited.set()
+
+    worker = threading.Thread(target=task)
+    worker.start()
+    assert not exited.wait(0.1)
+    c.stopped.set()
+    worker.join(timeout=2)
+    assert exited.is_set()

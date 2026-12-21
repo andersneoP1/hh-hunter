@@ -4,7 +4,7 @@ from PySide6 import QtWidgets as W
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
 
-from ..models import DEMO, ERROR, PREPARED, REJECT, SENT, SKIP
+from ..models import DEMO, LOCAL
 from .widgets import box, btn, card, glyph, label, line, row, short
 
 
@@ -142,30 +142,13 @@ class Home(W.QWidget):
             + s.mode.upper()
             + " РЕЖИМ"
         )
-        jobs = win.db.jobs(s.source)
-        rejected = sum(j["status"] in (REJECT, SKIP) for j in jobs)
-        prepared = sum(j["status"] == PREPARED for j in jobs)
-        sent = len(
-            {
-                j["vacancy"]
-                for j in jobs
-                if j["status"] in (SENT, "Отказ", "Приглашение", "Отклик на HH.ru")
-            }
-        )
-        errors = sum(j["status"] == ERROR for j in jobs)
-        for w, val in zip(
-            self.values,
-            [
-                len({j["vacancy"] for j in jobs}),
-                sum(bool(j["assessment"]) for j in jobs),
-                sum(bool(j["assessment"]) and j["status"] == PREPARED for j in jobs),
-                sum(j["queued"] for j in jobs),
-            ],
-            strict=True,
-        ):
-            w.setText(str(val))
+        stats = win.db.overview(s.source)
+        for w, name in zip(self.values, ("total", "assessments", "fits", "queued"), strict=True):
+            w.setText(str(stats[name]))
         self.extra.setText(
-            f"Пропущено  {rejected}        •        Подготовлено  {prepared}        •        Отправлено  {sent}        •        Ошибки  {errors}"
+            "Пропущено  {skipped}        •        Подготовлено  {prepared}        •        Отправлено  {sent}        •        Ошибки  {errors}".format(
+                **stats
+            )
         )
         while self.feed.count():
             self.feed.takeAt(0).widget().deleteLater()
@@ -188,6 +171,8 @@ class Home(W.QWidget):
         hint = (
             "Попробуйте поиск на восьми вымышленных вакансиях."
             if win.s.source == DEMO
+            else "Добавьте вакансию через «Вставить текст» в поиске."
+            if win.s.source == LOCAL
             else "Нажмите «Запустить», чтобы проверить подключения."
         )
         short(self.status, info.info or hint, 505)

@@ -56,3 +56,45 @@ def test_concurrent(tmp_path):
     assert sum(bool(x) for x in ids) == 1
     db.block(LIVE, "Вакансия", "23")
     assert db.jobs(LIVE)[0]["reason"] == "Чёрный список"
+
+
+def test_upgrade_existing_database(tmp_path):
+    import sqlite3
+
+    from hh_hunter.database import SCHEMA, VERSION
+
+    path = tmp_path / "v1.sqlite"
+    conn = sqlite3.connect(path)
+    conn.executescript(SCHEMA)
+    p = Profile(name="Существующий")
+    conn.execute("INSERT INTO library VALUES(?,?,?)", ("Profile", p.id, p.model_dump_json()))
+    conn.commit()
+    conn.close()
+    db = Store(path)
+    with db.connect() as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == VERSION
+        assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    assert db.items(Profile) == [p]
+
+
+@pytest.mark.parametrize(
+    ("field", "message"),
+    [("daily_limit", "за день"), ("run_limit", "за запуск"), ("profile_limit", "по профилю")],
+)
+def test_limits(tmp_path, field, message):
+    db = Store(tmp_path / "db")
+    p = db.items(Profile)[0]
+    limits = {field: 1}
+    if field == "profile_limit":
+        p = p.model_copy(update=limits)
+        db.save(p)
+        limits = {}
+    db.save(db.settings().model_copy(update={"mode": SEMI, "source": LIVE, **limits}))
+    for i in ("1", "2"):
+        k = db.register(Vacancy(id=i, title="Test", employer=i), p, "", "session")
+        db.update(k, PREPARED, queued=True)
+        if i == "1":
+            db.authorize_handoff(k, True)
+        else:
+            with pytest.raises(ValueError, match=message):
+                db.authorize_handoff(k)

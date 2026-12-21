@@ -118,6 +118,10 @@ def sheet(c):
         background:{panel}; border:1px solid {line}; border-radius:8px; padding:7px; selection-background-color:{hover};selection-color:{text};}}
     QComboBox, QLineEdit, QSpinBox,QDoubleSpinBox {{min-height:20px}}
     QComboBox {{padding-right:22px;}}
+    QComboBox::drop-down {{width:23px;border:none;}}
+    QSpinBox::up-button,QDoubleSpinBox::up-button,QSpinBox::down-button,QDoubleSpinBox::down-button {{width:19px;border:none;}}
+    QCheckBox::indicator {{width:15px;height:15px;border-radius:4px;border:1px solid {muted};background:{raised};}}
+    QCheckBox::indicator:checked {{background:{accent};border:2px solid {soft};}}
     QComboBox QAbstractItemView, QMenu {{background:{raised};color:{text};border:1px solid {line};selection-background-color:{hover};}}
     QMenu::item {{padding:7px 15px;}}
     QMenu::item:selected {{background:{hover}}}

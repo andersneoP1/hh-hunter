@@ -4,7 +4,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from PySide6 import QtWidgets as W
-from PySide6.QtCore import QSize, QTimer, QUrl
+from PySide6.QtCore import QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
 
 from ..api.vault import Vault
@@ -85,12 +85,15 @@ class Window(W.QMainWindow):
         outer.setObjectName("base")
         self.setCentralWidget(outer)
         layout = box(outer, True, space=0)
-        side = W.QFrame()
+        self.extended = []
+        self.side = side = W.QFrame()
         side.setObjectName("sidebar")
         side.setFixedWidth(224)
         sl = box(side, margin=13, space=10)
         sl.addSpacing(6)
-        sl.addLayout(row(glyph("logo", "", 35), label("HH Hunter", "brand"), None))
+        brand = label("HH Hunter", "brand")
+        self.extended.append(brand)
+        sl.addLayout(row(glyph("logo", "", 35), brand, None))
         sl.addSpacing(9)
         self.nav = []
         navbody = W.QWidget()
@@ -99,7 +102,9 @@ class Window(W.QMainWindow):
             if i in (0, 5, 8):
                 if i:
                     nl.addSpacing(8)
-                nl.addWidget(label({0: "  ПОИСК", 5: "  МАТЕРИАЛЫ", 8: "  ОБЗОР"}[i], "sub"))
+                group = label({0: "  ПОИСК", 5: "  МАТЕРИАЛЫ", 8: "  ОБЗОР"}[i], "sub")
+                nl.addWidget(group)
+                self.extended.append(group)
                 nl.addSpacing(3)
             button = btn("  " + ("Письма" if i == 6 else name), lambda i=i: self.go(i), "nav")
             button.setIconSize(QSize(18, 18))
@@ -108,11 +113,15 @@ class Window(W.QMainWindow):
             self.nav.append(button)
             nl.addWidget(button)
         nl.addStretch()
-        sl.addWidget(scroll(navbody), 1)
+        self.nav_scroll = scroll(navbody)
+        self.nav_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        sl.addWidget(self.nav_scroll, 1)
         sl.addWidget(line())
         self.side_mode = label("", "accent")
         sl.addWidget(self.side_mode)
-        sl.addWidget(label("Независимый клиент  ·  0.1.0", "muted"))
+        version = label("Независимый клиент  ·  0.1.0", "muted")
+        self.extended.extend([self.side_mode, version])
+        sl.addWidget(version)
         layout.addWidget(side)
         right = box(space=0)
         layout.addLayout(right, 1)
@@ -159,6 +168,12 @@ class Window(W.QMainWindow):
         self.resize_controls()
 
     def resize_controls(self):
+        expanded = self.width() >= 1080
+        self.side.setFixedWidth(224 if expanded else 78)
+        for w in self.extended:
+            w.setVisible(expanded)
+        for i, b in enumerate(self.nav):
+            b.setText("  " + ("Письма" if i == 6 else PAGES[i][0]) if expanded else "")
         self.model_label.setVisible(self.width() >= 1160)
         self.active_label.setVisible(self.width() >= 1060)
         self.state.setVisible(self.width() >= 1210)
@@ -277,6 +292,7 @@ class Window(W.QMainWindow):
         self.latest = Progress(stage)
         self.message.hide()
         self.log("INFO", stage)
+        self.last_stage = stage
         self.worker = Worker(task)
         self.worker.progress.connect(self.progress)
         self.worker.finished.connect(self.finished)
@@ -289,6 +305,16 @@ class Window(W.QMainWindow):
 
     def progress(self, progress):
         self.latest = progress
+        if progress.stage != self.last_stage and progress.stage in (
+            "Проверка HH.ru",
+            "Проверка Ollama",
+            "Поиск вакансий",
+            "Только строгие фильтры",
+        ):
+            self.log(
+                "WARNING" if progress.stage == "Только строгие фильтры" else "DEBUG", progress.stage
+            )
+            self.last_stage = progress.stage
         if progress.stage == "Поиск вакансий" and self.s.source == LIVE:
             self.hh_status = "Подключено"
         if progress.stage == "Анализ ИИ":
@@ -315,6 +341,10 @@ class Window(W.QMainWindow):
             )
             self.log("WARNING", "Операция остановлена")
         elif worker.error:
+            if self.latest.stage == "Проверка HH.ru":
+                self.hh_status = "Ошибка"
+            elif self.latest.stage == "Проверка Ollama":
+                self.ai_status = "Недоступно"
             self.latest = Progress("Ошибка", info=worker.error)
             self.log("ERROR", self.stage + " · Сбой")
             self.note(worker.error, True)
@@ -351,9 +381,10 @@ class Window(W.QMainWindow):
         def done(summary):
             self.note(summary)
             self.log("INFO", summary)
-            if self.s.repeat and not selection:
+            if self.s.repeat and not selection and self.s.source == LIVE:
                 self.next_run = time.time() + self.s.repeat * 60
                 self.again = [p.id for p in profiles]
+                self.note(summary + f" · Повтор через {self.s.repeat} мин")
             if self.index in (0, 1, 4, 8, 9, 10):
                 self.go(self.index)
 

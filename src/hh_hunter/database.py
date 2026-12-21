@@ -1,5 +1,6 @@
 """Small SQLite repository. Each operation owns its connection and transaction."""
 
+import hashlib
 import json
 import sqlite3
 import time
@@ -48,6 +49,25 @@ CREATE INDEX employer_history ON applications(employer,created);
 CREATE TABLE application_events(id INTEGER PRIMARY KEY,job INTEGER,status TEXT,created REAL);
 PRAGMA user_version=1;
 """
+VERSION = 2
+
+
+def revision(s, p, r, prompt, template):
+    """Identify a screening configuration without storing another resume copy."""
+    data = [
+        s.model_dump(
+            include={"model", "temperature", "context", "output", "description", "reasoning"}
+        ),
+        p.model_dump(
+            exclude={"name", "priority", "pages", "per_page", "enabled", "processed", "seen"}
+        ),
+        r.facts() if r else None,
+        prompt.text if prompt else None,
+        template.model_dump() if template else None,
+    ]
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+
 SELECT = """SELECT j.*,v.source,v.data,v.viewed,v.employer,a.status AS reply FROM jobs j
  JOIN vacancies v ON v.id=j.vacancy LEFT JOIN applications a ON a.vacancy=j.vacancy"""
 ACTIVE = ("Проверяется", "Анализируется", "Подготовка письма")
@@ -70,7 +90,7 @@ class Store:
         with self.connect() as db:
             db.execute("PRAGMA journal_mode=WAL")
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version > 1:
+            if version > VERSION:
                 raise ValueError("База создана более новой версией приложения")
             if version < 1:
                 db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA)
@@ -97,6 +117,12 @@ class Store:
                         (type(item).__name__, item.id, item.model_dump_json()),
                     )
                 self._put(db, "settings", Settings(active=initial[0].id).model_dump_json())
+            if version < 2:
+                db.execute("ALTER TABLE jobs ADD COLUMN revision TEXT NOT NULL DEFAULT ''")
+                db.execute(
+                    "CREATE UNIQUE INDEX one_queued_per_vacancy ON jobs(vacancy) WHERE queued=1"
+                )
+                db.execute("PRAGMA user_version=2")
             db.execute(
                 "UPDATE execution_sessions SET finish=?,summary='Прервано' WHERE finish IS NULL",
                 (time.time(),),
@@ -284,7 +310,9 @@ class Store:
                 (key,),
             )
 
-    def register(self, v: Vacancy, p: Profile, resume: str, session: str, force=False):
+    def register(
+        self, v: Vacancy, p: Profile, resume: str, session: str, force=False, fingerprint=""
+    ):
         with self.connect(True) as db:
             if db.execute("SELECT 1 FROM applications WHERE vacancy=?", (v.id,)).fetchone():
                 return None
@@ -297,11 +325,12 @@ class Store:
             ):
                 return None
             old = db.execute(
-                "SELECT id,status,queued FROM jobs WHERE vacancy=? AND profile=? AND resume=?",
+                "SELECT id,status,queued,revision FROM jobs WHERE vacancy=? AND profile=? AND resume=?",
                 (v.id, p.id, resume),
             ).fetchone()
             if (
                 old
+                and old["revision"] == fingerprint
                 and not force
                 and (
                     old["queued"]
@@ -321,6 +350,11 @@ class Store:
             status=excluded.status,reason='',queued=0,assessment=NULL,seconds=NULL RETURNING id""",
                 (v.id, p.id, p.name, resume, session, now, now, ACTIVE[0]),
             ).fetchone()
+            db.execute("UPDATE jobs SET revision=? WHERE id=?", (fingerprint, row[0]))
+            db.execute(
+                "UPDATE jobs SET queued=0,status=?,reason='Резюме изменилось' WHERE vacancy=? AND profile=? AND queued=1 AND resume!=?",
+                (PENDING, v.id, p.id, resume),
+            )
             return row[0]
 
     def update(self, key, status, reason="", **changes):
@@ -349,6 +383,24 @@ class Store:
             db.execute(
                 "INSERT INTO application_events(job,status,created) VALUES(?,?,?)",
                 (key, status, time.time()),
+            )
+
+    def overview(self, source):
+        with self.connect() as db:
+            return dict(
+                db.execute(
+                    """SELECT count(DISTINCT j.vacancy) AS total,
+             count(j.assessment) AS assessments,
+             count(CASE WHEN j.status='Отклик подготовлен' OR a.status IS NOT NULL THEN 1 END) AS fits,
+             count(CASE WHEN j.status='Отклик подготовлен' THEN 1 END) AS prepared,
+             count(CASE WHEN j.status IN ('Пропущено','Не подходит') THEN 1 END) AS skipped,
+             count(CASE WHEN j.status='Ошибка' OR (j.status='Требует проверки' AND j.reason LIKE 'Ollama%') THEN 1 END) AS errors,
+             count(DISTINCT CASE WHEN a.status!='Результат неизвестен' THEN j.vacancy END) AS sent,
+             count(CASE WHEN j.queued=1 THEN 1 END) AS queued
+             FROM jobs j JOIN vacancies v ON v.id=j.vacancy
+             LEFT JOIN applications a ON a.vacancy=j.vacancy WHERE v.source=?""",
+                    (source,),
+                ).fetchone()
             )
 
     def details(self, v):

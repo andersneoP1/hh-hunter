@@ -9,7 +9,7 @@ from threading import Lock
 from ..api.hh_client import HHClient
 from ..api.ollama_client import OllamaClient
 from ..api.transport import Access, Control, Missing, Problem
-from ..database import ACTIVE, Store
+from ..database import ACTIVE, Store, revision
 from ..demo import samples
 from ..models import (
     ERROR,
@@ -134,9 +134,9 @@ class Pipeline:
         except ValueError:
             self.result(key, SKIP, "Вакансия уже в очереди другого профиля", **fields)
 
-    def filter_one(self, v, p, r, prompt, t, session, force):
+    def filter_one(self, v, p, r, prompt, t, session, force, fingerprint):
         self.control.check()
-        key = self.db.register(v, p, r.id if r else "", session, force)
+        key = self.db.register(v, p, r.id if r else "", session, force, fingerprint)
         if not key:
             self.done += 1
             self.skipped += 1
@@ -232,14 +232,20 @@ class Pipeline:
                             )
                     else:
                         jobs = self.hh.search(p) if self.hh else samples(p)
+                    fingerprint = revision(self.s, p, r, prompt, template)
                     for v in jobs:
                         self.control.check()
-                        tasks.append((v, p, r, prompt, template, session, selection is not None))
+                        tasks.append(
+                            (v, p, r, prompt, template, session, selection is not None, fingerprint)
+                        )
                         self.total += 1
                 self.execute(tasks)
                 summary = f"Обработано {self.done} · В очередь {self.prepared} · Пропущено {self.skipped} · Ошибок {self.errors}"
                 self.report("Готово", summary)
                 return summary
+        except Problem:
+            summary = "Прервано из-за ошибки"
+            raise
         finally:
             self.db.finish(session, summary)
 

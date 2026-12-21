@@ -101,6 +101,15 @@ def table(columns):
     return w
 
 
+class SortedItem(W.QTableWidgetItem):
+    def __init__(self, text, rank):
+        super().__init__(text)
+        self.rank = rank
+
+    def __lt__(self, other):
+        return self.rank < other.rank
+
+
 def fill(w, rows):
     sort = w.isSortingEnabled()
     w.setSortingEnabled(False)
@@ -108,10 +117,13 @@ def fill(w, rows):
     w.setRowCount(len(rows))
     for r, (key, values) in enumerate(rows):
         for c, x in enumerate(values):
-            item = W.QTableWidgetItem()
-            item.setData(Qt.DisplayRole, x)
+            if isinstance(x, tuple):
+                item = SortedItem(*x)
+            else:
+                item = W.QTableWidgetItem()
+                item.setData(Qt.DisplayRole, x)
             item.setData(Qt.UserRole, key)
-            item.setToolTip(str(x))
+            item.setToolTip(item.text())
             w.setItem(r, c, item)
     w.setSortingEnabled(sort)
 

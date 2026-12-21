@@ -5,6 +5,7 @@ from PySide6.QtGui import QColor, QDesktopServices
 from ..api.hh_client import HHClient
 from ..api.ollama_client import OllamaClient
 from ..api.transport import Problem
+from ..database import revision
 from ..models import (
     LIVE,
     LOCAL,
@@ -17,6 +18,7 @@ from ..models import (
     TEST,
     UNKNOWN,
     Profile,
+    Prompt,
     Resume,
     Template,
 )
@@ -108,7 +110,13 @@ class Catalog(W.QWidget):
         self.t.horizontalHeader().setMinimumSectionSize(54)
         self.t.setColumnWidth(0, 207)
         self.t.setSortingEnabled(True)
-        self.t.sortItems(7, Qt.DescendingOrder)
+        profile = win.profile()
+        order = (
+            7
+            if self.queue or not profile
+            else {"По зарплате": 2, "По свежести": 6, "По соответствию": 7}[profile.sort]
+        )
+        self.t.sortItems(order, Qt.DescendingOrder)
         self.t.itemDoubleClicked.connect(lambda item: self.details(item.data(Qt.UserRole)))
         self.t.itemSelectionChanged.connect(self.selection)
         self.t.setMinimumHeight(190)
@@ -191,12 +199,16 @@ class Catalog(W.QWidget):
                     [
                         v.title,
                         v.company,
-                        v.salary,
+                        (v.salary, (v.currency, v.pay_period, v.low or v.high or -1)),
                         v.city,
                         ", ".join(v.formats),
                         v.experience,
-                        v.published.strftime("%Y-%m-%d") if v.published else "—",
-                        j["assessment"].score if j["assessment"] else -1,
+                        (v.published.strftime("%d.%m.%Y"), v.published.timestamp())
+                        if v.published
+                        else ("—", 0),
+                        (str(j["assessment"].score), j["assessment"].score)
+                        if j["assessment"]
+                        else ("—", -1),
                         j["status"],
                         j["reason"],
                         j["profile_name"],
@@ -207,9 +219,7 @@ class Catalog(W.QWidget):
         fill(self.t, rows)
         for i in range(len(rows)):
             score = self.t.item(i, 7)
-            if score.data(Qt.DisplayRole) == -1:
-                score.setText("—")
-            else:
+            if score.text() != "—":
                 score.setForeground(QColor(self.win.c["blue"]))
             state = self.t.item(i, 8)
             state.setForeground(
@@ -423,6 +433,10 @@ class Details(W.QDialog):
             raise Problem("Резюме недоступно")
         if self.job["resume"] != (self.p.resume or self.win.s.default_resume):
             raise Problem("Резюме изменилось. Повторите анализ")
+        prompt = self.win.db.find(Prompt, self.p.prompt, True)
+        template = self.win.db.find(Template, self.p.template, True)
+        if self.job["revision"] != revision(self.win.s, self.p, self.resume, prompt, template):
+            raise Problem("Настройки изменились. Повторите анализ перед добавлением в очередь")
         blocked = self.win.db.blocked(self.v.source)
         if ("Вакансия", self.v.id) in blocked or ("Компания", self.v.employer_key) in blocked:
             raise Problem("Запись в чёрном списке")

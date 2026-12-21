@@ -5,6 +5,7 @@ from PySide6 import QtWidgets as W
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 
+from ..database import VERSION
 from ..models import DEMO, LIVE, SEMI, TEST, UNKNOWN
 from ..services.pipeline import Progress
 from .forms import Form
@@ -17,7 +18,7 @@ def restore(db, file):
     source = sqlite3.connect(file.as_uri() + "?mode=ro", uri=True)
     try:
         version = source.execute("PRAGMA user_version").fetchone()[0]
-        if version != 1 or source.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+        if version != VERSION or source.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
             raise ValueError("Invalid backup")
         source.execute("PRAGMA trusted_schema=OFF")
         with db.connect() as dest:
@@ -96,7 +97,7 @@ class Options(W.QWidget):
             f.add(k, t)
         f.form.addRow(
             label(
-                "Повторы начинаются после первого запуска и действуют до «Стоп» или выхода. Время местное. Настройки одного работодателя и профиля находятся в профиле.",
+                "Повторы поиска на HH.ru начинаются после первого запуска и действуют до «Стоп» или выхода. Время местное. Настройки одного работодателя и профиля находятся в профиле.",
                 "muted",
                 True,
             )

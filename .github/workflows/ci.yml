@@ -1,0 +1,28 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+      PYTHONPATH: src
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pip check
+      - run: python scripts/check_secrets.py
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: python -c "import hh_hunter.app, hh_hunter.api.hh_client, hh_hunter.api.ollama_client, win32crypt"
+      - run: python -m pytest -q
+      - run: python -m hh_hunter --smoke

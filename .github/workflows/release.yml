@@ -1,0 +1,32 @@
+name: Release
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/windows.yml
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows-portable
+          path: release
+      - name: Publish tested tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd release
+          test -f "HH-Hunter-${TAG#v}-windows-x64.zip"
+          grep 'zip$' SHA256SUMS.txt | sha256sum --check
+          gh release create "$TAG" *.zip SHA256SUMS.txt --verify-tag --title "HH Hunter $TAG" --generate-notes --notes "Windows 10 x64. Распакуйте весь ZIP и запустите HH-Hunter.exe. Сборка без цифровой подписи. Ollama и модели устанавливаются отдельно. По умолчанию включено демо. Реальная отправка выполняется вручную на HH.ru."

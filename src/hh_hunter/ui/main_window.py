@@ -9,14 +9,17 @@ from PySide6.QtGui import QDesktopServices
 
 from ..api.vault import Vault
 from ..database import Store
-from ..models import DEMO, Profile, Settings
+from ..models import DEMO, Profile, Resume, Settings, Template
 from ..services.pipeline import Pipeline, Progress, on_schedule
 from .catalog import Catalog
 from .forms import Profiles
 from .home import Home
+from .library import Library, ModelPage
 from .reports import Events, Statistics
+from .settings import Options
 from .style import DARK, LIGHT, icon, sheet
 from .widgets import Worker, box, btn, combo, glyph, label, line, row, scroll, short
+from .wizard import Wizard
 
 PAGES = [
     ("Главная", "home"),
@@ -67,6 +70,13 @@ class Window(W.QMainWindow):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.schedule)
         self.timer.start(15000)
+        if not smoke and not self.s.onboarded:
+            QTimer.singleShot(100, self.wizard)
+
+    def wizard(self):
+        if self.idle():
+            Wizard(self).exec()
+            self.go(0)
 
     def shell(self):
         self.c = DARK if self.s.theme == "Тёмная" else LIGHT
@@ -95,7 +105,6 @@ class Window(W.QMainWindow):
             button.setIconSize(QSize(18, 18))
             button.setToolTip(name)
             button.setCheckable(True)
-            button.setVisible(i in (0, 1, 2, 3, 4, 8, 9, 10))
             self.nav.append(button)
             nl.addWidget(button)
         nl.addStretch()
@@ -205,6 +214,12 @@ class Window(W.QMainWindow):
             return Catalog(self, index)
         if index in (2, 3):
             return Profiles(self, index == 3)
+        if index in (5, 6):
+            return Library(self, Resume if index == 5 else Template)
+        if index == 7:
+            return ModelPage(self)
+        if index == 11:
+            return Options(self)
         if index == 9:
             return Statistics(self)
         if index == 10:
@@ -227,6 +242,8 @@ class Window(W.QMainWindow):
         busy = self.worker is not None
         short(self.state, "Пауза" if self.paused else self.latest.stage, 142)
         self.active.setEnabled(not busy)
+        for button in self.nav:
+            button.setEnabled(not busy or self.stage == "Поиск и анализ")
         self.pause_btn.setEnabled(busy)
         self.pause_btn.setText("Продолжить" if self.paused else "Пауза")
         self.stop_btn.setEnabled(busy or bool(self.next_run))
@@ -322,6 +339,9 @@ class Window(W.QMainWindow):
         if not profiles:
             self.note("Сначала создайте профиль поиска", True)
             return
+        if profiles and self.index in (2, 3) and selection is None and not self.page.save():
+            return
+        profiles = [self.db.find(Profile, p.id) or p for p in profiles]
         self.next_run = None
 
         def search(control, emit):
@@ -333,7 +353,8 @@ class Window(W.QMainWindow):
             if self.s.repeat and not selection:
                 self.next_run = time.time() + self.s.repeat * 60
                 self.again = [p.id for p in profiles]
-            self.go(self.index)
+            if self.index in (0, 1, 4, 8, 9, 10):
+                self.go(self.index)
 
         self.work("Поиск и анализ", search, done)
 
@@ -371,5 +392,6 @@ class Window(W.QMainWindow):
             self.stop()
             e.ignore()
             return
+        self.timer.stop()
         self.logfile.close()
         super().closeEvent(e)

@@ -2,8 +2,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QLibraryInfo, QLocale, QLockFile, QTimer, QTranslator
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from .config import local_root, prepare
 from .ui.main_window import Window
@@ -15,8 +15,23 @@ def main():
     app.setApplicationName("HH Hunter")
     app.setStyle("Fusion")
     with tempfile.TemporaryDirectory() as tmp:
-        window = Window(prepare(Path(tmp) if smoke else local_root()))
+        translator = QTranslator(app)
+        translator.load(
+            QLocale("ru_RU"), "qtbase", "_", QLibraryInfo.path(QLibraryInfo.TranslationsPath)
+        )
+        app.installTranslator(translator)
+        root = prepare(Path(tmp) if smoke else local_root())
+        lock = QLockFile(str(root / "instance.lock"))
+        lock.setStaleLockTime(0)
+        if not lock.tryLock(0):
+            QMessageBox.information(
+                None, "HH Hunter", "Приложение уже запущено или папка недоступна"
+            )
+            return 1
+        window = Window(root, smoke)
         window.show()
         if smoke:
             QTimer.singleShot(400, window.close)
-        return app.exec()
+        result = app.exec()
+        lock.unlock()
+        return result

@@ -56,3 +56,44 @@ def test_pages_and_run(window, app):
     w.go(10)
     assert "private data" not in (w.root / "logs" / "hunter.log").read_text(encoding="utf-8")
     assert w.page.events.rowCount() > 0
+
+
+def test_first_run_and_settings(window, app):
+    from hh_hunter.models import TEST, Resume, Template
+    from hh_hunter.ui.login import Login
+    from hh_hunter.ui.wizard import Wizard
+
+    w = window
+    wizard = Wizard(w)
+    wizard.name.setText("Проверка")
+    wizard.query.setText("QA;SQL")
+    wizard.text.setPlainText("Вымышленное резюме")
+    for _ in range(9):
+        wizard.forward.click()
+    assert w.profile().queries == ["QA", "SQL"]
+    assert w.s.onboarded and w.s.mode == TEST and w.s.source == DEMO
+    assert w.db.find(Resume, w.s.default_resume).text == "Вымышленное резюме"
+    w.go(6)
+    assert w.page.form.read() == w.db.items(Template)[0]
+    w.go(7)
+    assert w.page.form.read() == w.s
+    w.go(11)
+    assert w.page.form.read() == w.s
+    w.page.form.widgets["theme"].setCurrentIndex(1)
+    w.page.save()
+    app.processEvents()
+    assert w.db.settings().theme == "Светлая"
+    dialog = Login(w)
+    dialog.start()
+    assert not dialog.server.isListening()
+    dialog.close()
+
+
+def test_restore(window):
+    from hh_hunter.ui.settings import restore
+
+    db = window.db
+    file = db.backup(window.root / "backups")
+    db.save(Profile(name="Extra"))
+    restore(db, file)
+    assert len(db.items(Profile)) == 3

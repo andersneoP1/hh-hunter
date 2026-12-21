@@ -1,5 +1,5 @@
 import json
-from typing import get_args
+from typing import Literal, get_args, get_origin
 
 from pydantic import ValidationError
 from PySide6 import QtWidgets as W
@@ -63,7 +63,7 @@ class Form(W.QWidget):
         else:
             if (
                 options is not None
-                or get_args(type(self.model).model_fields[key].annotation)
+                or get_origin(type(self.model).model_fields[key].annotation) is Literal
                 and isinstance(val, str)
             ):
                 values = (

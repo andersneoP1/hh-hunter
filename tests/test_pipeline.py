@@ -133,3 +133,55 @@ def test_pause_and_stop():
     c.stopped.set()
     worker.join(timeout=2)
     assert exited.is_set()
+
+
+def test_authenticated_hh_read_only_pipeline(tmp_path):
+    from hh_hunter.api.hh_client import HHClient
+    from hh_hunter.models import LIVE, TEST
+
+    class Vault:
+        def read(self):
+            return {"contact": "unit@example.org", "access": "fake"}
+
+    calls = []
+
+    def route(req):
+        calls.append((req.method, req.url.path))
+        data = {"id": "412", "name": "Dev", "employer": {"id": "10", "name": "Test"}}
+        if req.url.path == "/me":
+            return httpx.Response(200, json={"is_applicant": True})
+        if req.url.path == "/vacancies":
+            return httpx.Response(
+                200, json={"pages": 1, "items": [data, data, {**data, "id": "413", "name": "Skip"}]}
+            )
+        assert req.url.path == "/vacancies/412"
+        return httpx.Response(200, json={**data, "description": "QA"})
+
+    def factory(vault, db, control, interval):
+        return HHClient(vault, db, control, httpx.MockTransport(route), 0)
+
+    db = Store(tmp_path / "db")
+    db.save(db.settings().model_copy(update={"mode": TEST, "source": LIVE}))
+    p = Profile(name="p", titles=["Dev"])
+    db.save(p)
+    Pipeline(db, Vault(), Control(), hh_factory=factory, ai_factory=AI).run([p])
+    assert calls == [("GET", "/me"), ("GET", "/vacancies"), ("GET", "/vacancies/412")]
+    assert db.overview(LIVE)["queued"] == 1 and not db.jobs(DEMO)
+    with pytest.raises(ValueError):
+        db.authorize_handoff(next(j["id"] for j in db.jobs(LIVE) if j["queued"]), True)
+
+
+def test_generation_timeout_degrades_to_manual(tmp_path):
+    from hh_hunter.api.ollama_client import ModelUnavailable
+
+    calls = []
+
+    class SlowModel(AI):
+        def assess(self, *args):
+            calls.append("attempt")
+            raise ModelUnavailable("Ollama · Превышено время")
+
+    db = Store(tmp_path / "db")
+    Pipeline(db, None, Control(), ai_factory=SlowModel).run([db.items(Profile)[0]])
+    assert calls == ["attempt"]
+    assert all(not j["queued"] and j["status"] == MANUAL for j in db.jobs(DEMO))

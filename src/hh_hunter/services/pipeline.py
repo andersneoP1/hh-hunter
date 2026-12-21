@@ -144,6 +144,11 @@ class Pipeline:
 
     def filter_one(self, v, p, r, prompt, t, session, force, fingerprint):
         self.control.check()
+        if v.archived:
+            self.db.details(v)
+            self.done += 1
+            self.skipped += 1
+            return
         key = self.db.register(v, p, r.id if r else "", session, force, fingerprint)
         if not key:
             self.done += 1
@@ -155,11 +160,6 @@ class Pipeline:
             self.result(key, SKIP, "Чёрный список")
             return
         if reason := reject(p, v, short=True):
-            if v.archived:
-                self.db.details(v)
-                self.done += 1
-                self.skipped += 1
-                return
             self.result(key, SKIP, reason)
             return
         if self.hh:

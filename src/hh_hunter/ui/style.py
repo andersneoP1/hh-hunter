@@ -84,6 +84,9 @@ def icon(name, color="#99aaba", size=20):
 
 
 def sheet(c):
+    from pathlib import Path
+
+    icons = Path(__file__).with_name("icons").as_posix()
     return """
     QWidget {{ color:{text}; font-family:'Segoe UI'; font-size:14px; }}
     QMainWindow,QDialog,QWizard, QWidget#base, QScrollArea {{background:{bg}; border:none}}
@@ -119,9 +122,11 @@ def sheet(c):
     QComboBox, QLineEdit, QSpinBox,QDoubleSpinBox {{min-height:20px}}
     QComboBox {{padding-right:22px;}}
     QComboBox::drop-down {{width:23px;border:none;}}
+    QComboBox::down-arrow,QSpinBox::down-arrow,QDoubleSpinBox::down-arrow {{image:url("{icons}/down.svg");width:13px;height:13px;}}
+    QSpinBox::up-arrow,QDoubleSpinBox::up-arrow {{image:url("{icons}/up.svg");width:13px;height:13px;}}
     QSpinBox::up-button,QDoubleSpinBox::up-button,QSpinBox::down-button,QDoubleSpinBox::down-button {{width:19px;border:none;}}
     QCheckBox::indicator {{width:15px;height:15px;border-radius:4px;border:1px solid {muted};background:{raised};}}
-    QCheckBox::indicator:checked {{background:{accent};border:2px solid {soft};}}
+    QCheckBox::indicator:checked {{image:url("{icons}/check.svg");background:#52ddbc;border:2px solid {soft};}}
     QComboBox QAbstractItemView, QMenu {{background:{raised};color:{text};border:1px solid {line};selection-background-color:{hover};}}
     QMenu::item {{padding:7px 15px;}}
     QMenu::item:selected {{background:{hover}}}
@@ -146,4 +151,4 @@ def sheet(c):
     QScrollBar::add-page,QScrollBar::sub-page {{background:transparent;}}
     QToolTip {{color:{text};background:{raised};border:1px solid {line};padding:5px;}}
     QSplitter::handle {{background:transparent;}}
-    """.format(**c)
+    """.format(icons=icons, **c)

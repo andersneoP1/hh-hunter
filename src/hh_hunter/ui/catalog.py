@@ -339,6 +339,8 @@ class Details(W.QDialog):
         )
         link = btn("Открыть на HH.ru", lambda: QDesktopServices.openUrl(QUrl(v.url)), "", "open")
         link.setEnabled(bool(v.url))
+        if v.source == LIVE and not v.description:
+            tabs.setCornerWidget(btn("Загрузить описание", self.fetch_description, "link"))
         if not v.url:
             link.setToolTip("Тестовые вакансии не опубликованы")
         copy = btn(
@@ -373,6 +375,45 @@ class Details(W.QDialog):
         bottom.addStretch()
         bottom.addWidget(btn("Закрыть", self.accept))
         body.addLayout(bottom)
+
+    def fetch_description(self):
+        if self.win.worker:
+            self.info.setText("Дождитесь завершения операции")
+            return
+
+        def read(control, emit):
+            hh = HHClient(self.win.vault, self.win.db, control, interval=self.win.s.interval)
+            try:
+                fresh = hh.details(self.v)
+                self.win.db.details(fresh)
+                return fresh
+            finally:
+                hh.close()
+
+        def ready(fresh):
+            if fresh.archived:
+                self.info.setText("Вакансия в архиве и удалена из каталога")
+                self.v = fresh
+                return
+            self.v = fresh
+            self.job["v"] = fresh
+            self.tabs.widget(0).setPlainText(
+                "\n\n".join(
+                    filter(
+                        None,
+                        [
+                            fresh.description,
+                            fresh.requirement,
+                            fresh.responsibility,
+                            ", ".join(fresh.skills),
+                        ],
+                    )
+                )
+            )
+            self.tabs.setCurrentIndex(0)
+            self.tabs.cornerWidget().hide()
+
+        self.win.work("Загрузка описания", read, ready, self.info.setText)
 
     def save(self):
         if not self.win.worker:
@@ -482,6 +523,17 @@ class Details(W.QDialog):
             try:
                 fresh = hh.details(self.v)
                 self.win.db.details(fresh)
+                if fresh.applied:
+                    self.win.db.sync_reply(fresh.id, UNKNOWN)
+                elif not fresh.archived and fresh != self.v:
+                    self.win.db.update(
+                        self.key,
+                        MANUAL,
+                        "Вакансия изменилась. Повторите анализ",
+                        queued=False,
+                        assessment=None,
+                        seconds=None,
+                    )
                 if fresh.archived or fresh.applied or fresh != self.v:
                     raise Problem(
                         "Вакансия изменилась, закрыта или отклик уже существует. Проверьте карточку"
@@ -502,4 +554,4 @@ class Details(W.QDialog):
 
         self.job["letter"] = self.letter.toPlainText()
         self.accept()
-        self.win.work("Проверка перед откликом", refresh, ready)
+        self.win.work("Проверка перед откликом", refresh, ready, lambda _: self.win.go(4))

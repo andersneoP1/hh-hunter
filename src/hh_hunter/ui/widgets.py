@@ -56,7 +56,7 @@ def btn(text, fn=None, kind="", symbol=None):
         w.clicked.connect(lambda checked=False: fn())
     if symbol:
         w.setIcon(icon(symbol, "#10332a" if kind == "primary" else "#859baa"))
-        w.setIconSize(QSize(17, 17))
+        w.setIconSize(QSize(16, 16))
     return w
 
 
@@ -90,7 +90,7 @@ def table(columns):
     w = W.QTableWidget(0, len(columns))
     w.setHorizontalHeaderLabels(columns)
     w.verticalHeader().hide()
-    w.verticalHeader().setDefaultSectionSize(43)
+    w.verticalHeader().setDefaultSectionSize(35)
     w.horizontalHeader().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
     w.setShowGrid(False)
     w.setEditTriggers(W.QAbstractItemView.NoEditTriggers)

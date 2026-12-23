@@ -23,16 +23,16 @@ from .wizard import Wizard
 
 PAGES = [
     ("Главная", "home"),
-    ("Поиск вакансий", "search"),
-    ("Профили поиска", "layers"),
-    ("Умные фильтры", "filter"),
-    ("Очередь откликов", "queue"),
+    ("Вакансии", "search"),
+    ("Профили", "layers"),
+    ("Фильтры", "filter"),
+    ("Очередь", "queue"),
     ("Резюме", "resume"),
-    ("Сопроводительные письма", "mail"),
+    ("Письма", "mail"),
     ("Локальный ИИ", "ai"),
     ("История", "history"),
     ("Статистика", "stats"),
-    ("Журнал событий", "log"),
+    ("Журнал", "log"),
     ("Настройки", "settings"),
 ]
 
@@ -40,7 +40,7 @@ PAGES = [
 class Window(W.QMainWindow):
     def __init__(self, root: Path, smoke=False):
         super().__init__()
-        self.setWindowTitle("HH Hunter  ·  Умный поиск работы с локальным ИИ")
+        self.setWindowTitle("HH Hunter")
         self.setWindowIcon(icon("logo", size=64))
         self.root = root
         self.smoke = smoke
@@ -60,8 +60,8 @@ class Window(W.QMainWindow):
         self.hh_status = "Не проверено" if self.vault.path.exists() else "Нет входа"
         self.next_run = None
         self.last_refresh = 0
-        self.resize(1320, 850)
-        self.setMinimumSize(900, 580)
+        self.resize(1190, 740)
+        self.setMinimumSize(800, 400)
         screen = self.screen().availableGeometry()
         self.resize(
             min(screen.width() - 30, self.width()), min(screen.height() - 35, self.height())
@@ -88,26 +88,26 @@ class Window(W.QMainWindow):
         self.extended = []
         self.side = side = W.QFrame()
         side.setObjectName("sidebar")
-        side.setFixedWidth(224)
-        sl = box(side, margin=13, space=10)
-        sl.addSpacing(6)
+        side.setFixedWidth(184)
+        sl = box(side, margin=10, space=7)
+        sl.addSpacing(3)
         brand = label("HH Hunter", "brand")
         self.extended.append(brand)
-        sl.addLayout(row(glyph("logo", "", 35), brand, None))
-        sl.addSpacing(9)
+        sl.addLayout(row(glyph("logo", "", 27), brand, None))
+        sl.addSpacing(6)
         self.nav = []
         navbody = W.QWidget()
-        nl = box(navbody, space=3)
+        nl = box(navbody, space=1)
         for i, (name, _sym) in enumerate(PAGES):
             if i in (0, 5, 8):
                 if i:
-                    nl.addSpacing(8)
-                group = label({0: "  ПОИСК", 5: "  МАТЕРИАЛЫ", 8: "  ОБЗОР"}[i], "sub")
+                    nl.addSpacing(12)
+                group = label({0: "   Поиск", 5: "   Материалы", 8: "   Обзор"}[i], "sub")
                 nl.addWidget(group)
                 self.extended.append(group)
                 nl.addSpacing(3)
             button = btn("  " + ("Письма" if i == 6 else name), lambda i=i: self.go(i), "nav")
-            button.setIconSize(QSize(18, 18))
+            button.setIconSize(QSize(17, 17))
             button.setToolTip(name)
             button.setCheckable(True)
             self.nav.append(button)
@@ -119,40 +119,38 @@ class Window(W.QMainWindow):
         sl.addWidget(line())
         self.side_mode = label("", "accent")
         sl.addWidget(self.side_mode)
-        version = label("Независимый клиент  ·  0.1.0", "muted")
-        self.extended.extend([self.side_mode, version])
-        sl.addWidget(version)
+        self.extended.append(self.side_mode)
+        self.model_label = label("", "muted")
+        sl.addWidget(self.model_label)
         layout.addWidget(side)
         right = box(space=0)
         layout.addLayout(right, 1)
         head = W.QFrame()
         head.setObjectName("top")
-        h = box(head, True, margin=14, space=13)
-        h.addSpacing(7)
+        h = box(head, True, space=12)
+        h.setContentsMargins(20, 10, 20, 10)
         self.hh = label()
         self.ai = label()
-        self.model_label = label("", "muted")
         self.active_label = label("Профиль", "muted")
         self.active = combo()
-        self.active.setMinimumWidth(166)
+        self.active.setMinimumWidth(195)
         self.active.setMaximumWidth(244)
         self.active.currentIndexChanged.connect(self.activate)
         h.addWidget(self.hh)
         h.addWidget(self.ai)
-        h.addWidget(self.model_label)
         h.addStretch()
         h.addWidget(self.active_label)
         h.addWidget(self.active)
         right.addWidget(head)
-        content = box(margin=22, space=15)
+        content = box(margin=20, space=14)
         right.addLayout(content, 1)
         self.title = label("", "title")
-        self.run_btn = btn("Запустить", self.start, "primary", "play")
+        self.run_btn = btn("Запустить поиск", self.start, "primary", "play")
         self.pause_btn = btn("Пауза", self.pause, "", "pause")
         self.stop_btn = btn("Стоп", self.stop, "danger", "stop")
         self.state = label("", "muted")
         content.addLayout(
-            row(self.title, None, self.state, self.run_btn, self.pause_btn, self.stop_btn)
+            row(self.title, None, self.state, self.pause_btn, self.stop_btn, self.run_btn)
         )
         self.message = label("", "badge", True)
         self.message.hide()
@@ -169,7 +167,7 @@ class Window(W.QMainWindow):
 
     def resize_controls(self):
         expanded = self.width() >= 1080
-        self.side.setFixedWidth(224 if expanded else 78)
+        self.side.setFixedWidth(184 if expanded else 64)
         for w in self.extended:
             w.setVisible(expanded)
         for i, b in enumerate(self.nav):
@@ -177,7 +175,7 @@ class Window(W.QMainWindow):
         self.model_label.setVisible(self.width() >= 1160)
         self.active_label.setVisible(self.width() >= 1060)
         self.state.setVisible(self.width() >= 1210)
-        self.title.setStyleSheet("font-size:21px" if self.width() < 1070 else "")
+        self.title.setStyleSheet("font-size:19px" if self.width() < 1070 else "")
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
@@ -246,14 +244,14 @@ class Window(W.QMainWindow):
     def status(self):
         for w, name, status in [
             (self.hh, "HH.ru", self.hh_status),
-            (self.ai, "Ollama", self.ai_status),
+            (self.ai, "ИИ", self.ai_status),
         ]:
-            w.setText(f"●  {name}   {status}")
+            w.setText(f"●  {name}  ·  {status}")
             w.setStyleSheet(
-                "font-size:13px;color:" + self.c["accent" if status == "Подключено" else "muted"]
+                "font-size:12px;color:" + self.c["accent" if status == "Подключено" else "muted"]
             )
         self.side_mode.setText(f"{self.s.source}  ·  {self.s.mode}")
-        short(self.model_label, self.s.model, 176)
+        short(self.model_label, self.s.model, 152)
         busy = self.worker is not None
         short(self.state, "Пауза" if self.paused else self.latest.stage, 142)
         self.active.setEnabled(not busy)

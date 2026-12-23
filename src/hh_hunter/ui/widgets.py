@@ -1,6 +1,6 @@
 from PySide6 import QtWidgets as W
 from PySide6.QtCore import QSize, Qt, QThread, Signal
-from PySide6.QtGui import QFontMetrics
+from PySide6.QtGui import QFontMetrics, QIcon
 
 from ..api.transport import Control, Problem, Stopped
 from .style import graphic, icon
@@ -58,6 +58,18 @@ def btn(text, fn=None, kind="", symbol=None):
         w.setIcon(icon(symbol, "#10332a" if kind == "primary" else "#859baa"))
         w.setIconSize(QSize(16, 16))
     return w
+
+
+def disclosure(title, body):
+    toggle = btn(title, kind="fold")
+    toggle.setCheckable(True)
+    arrows = icon("chevron", size=16)
+    arrows.addPixmap(graphic("expanded", "#859baa", 16), QIcon.Normal, QIcon.On)
+    toggle.setIcon(arrows)
+    toggle.setIconSize(QSize(16, 16))
+    body.hide()
+    toggle.toggled.connect(body.setVisible)
+    return toggle
 
 
 def combo(values=(), current=None, editable=False):

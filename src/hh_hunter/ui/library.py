@@ -302,12 +302,12 @@ class ModelPage(W.QWidget):
             model_row.labelItem.widget(), row(self.models, btn("Обновить список", self.tags), None)
         )
         timeout = f.add("timeout", "Таймаут, с")
-        f.add("fallback", "Ручная проверка без Ollama")
-        f.add("cache", "Повторно использовать результаты оценки")
-        advanced = f.tab(
-            "Дополнительно",
+        advanced = f.section(
+            "Подключение и параметры модели",
             "Для 8 ГБ видеопамяти начните с одной вакансии и контекста 4096. При ошибках выключите рассуждения.",
         )
+        f.add("fallback", "Ручная проверка без Ollama")
+        f.add("cache", "Повторно использовать результаты оценки")
         for editor in (address, timeout):
             field = connection.takeRow(editor)
             editor.setMaximumWidth(400)

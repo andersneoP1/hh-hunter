@@ -6,7 +6,7 @@ from PySide6 import QtWidgets as W
 from PySide6.QtCore import Qt
 
 from ..models import Profile, Prompt, Resume, Rule, Template
-from .widgets import ask, box, btn, combo, label, row, scroll
+from .widgets import ask, box, btn, combo, disclosure, label, row, scroll
 
 
 def error_text(e):
@@ -32,6 +32,7 @@ class Form(W.QWidget):
         self.layout_ = box(self, space=12)
         self.tabs = W.QTabWidget()
         self.tabs.setUsesScrollButtons(True)
+        self.tabs.setTabBarAutoHide(True)
         self.layout_.addWidget(self.tabs)
         self.readers = {}
         self.widgets = {}
@@ -43,17 +44,30 @@ class Form(W.QWidget):
     def tab(self, name, tip=""):
         body = W.QWidget()
         self.tabs.addTab(scroll(body), name)
-        self.stack = box(body, margin=12, space=14)
+        self.stack = box(body, margin=10, space=9)
         if tip:
             self.stack.addWidget(label(tip, "muted", True))
+        self.stack.addLayout(self._fields())
+        self.stack.addStretch()
+        return self.form
+
+    def section(self, name, tip=""):
+        body = W.QWidget()
+        content = box(body, margin=8)
+        if tip:
+            content.addWidget(label(tip, "muted", True))
+        content.addLayout(self._fields())
+        self.stack.insertWidget(self.stack.count() - 1, disclosure(name, body))
+        self.stack.insertWidget(self.stack.count() - 1, body)
+        return self.form
+
+    def _fields(self):
         self.form = W.QFormLayout()
         self.form.setHorizontalSpacing(18)
         self.form.setVerticalSpacing(9)
         self.form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.form.setFieldGrowthPolicy(W.QFormLayout.AllNonFixedFieldsGrow)
         self.form.setRowWrapPolicy(W.QFormLayout.WrapLongRows)
-        self.stack.addLayout(self.form)
-        self.stack.addStretch()
         return self.form
 
     def add(self, key, title, options=None, *, multi=0, placeholder="", choose=False):
@@ -221,15 +235,17 @@ class Rules(W.QWidget):
 def profile_form(win, p):
     form = Form(p, win)
     tab, add = form.tab, form.add
-    profile = tab("Профиль", "Запросы и условия поиска задаются на вкладке «Основные».")
+    profile = tab("Профиль", "Запросы и условия поиска задаются на вкладке «Фильтры».")
     add("name", "Название")
     add("enabled", "Участвует в поиске")
     add("queries", "Запросы HH.ru", placeholder="Аналитик; Аналитик данных")
+    form.section("Сортировка, страницы и давность вакансий")
     add("priority", "Приоритет (выше — раньше)")
     add("sort", "Порядок результатов")
     add("pages", "Страниц на запрос")
     add("per_page", "Вакансий на странице")
     add("days", "Возраст, дней (0 — любой)")
+    form.form = profile
     for model, key, title in [
         (Resume, "resume", "Резюме"),
         (Prompt, "prompt", "Инструкция"),
@@ -239,10 +255,12 @@ def profile_form(win, p):
     add("use_ai", "Оценивать вакансии с ИИ")
     add("threshold", "Балл ИИ от")
     main = tab(
-        "Основные",
-        "Разделяйте значения знаком «;». Пустое поле или нулевая граница зарплаты снимает ограничение.",
+        "Фильтры",
+        "Разделяйте значения знаком «;». Пустое поле или ноль в зарплате снимает ограничение.",
     )
-    words = tab("Слова и навыки", "Запреты действуют при любой логике. Разделитель списков — «;».")
+    limits = form.section("Оценка ИИ и лимит откликов")
+    tab("Дополнительно")
+    words = form.section("Слова и навыки", "Запреты действуют при любой логике. Разделитель — «;».")
     for key, text in [
         ("titles", "Должности (ИЛИ)"),
         ("mandatory", "Обязательные слова"),
@@ -257,7 +275,7 @@ def profile_form(win, p):
     form.picker(
         "fields", "Поля для поиска", ["Название", "Описание", "Навыки", "Требования", "Обязанности"]
     )
-    pay = tab("Зарплата", "Суммы сравниваются в выбранной валюте без конвертации.")
+    pay = form.section("Зарплата и налоги", "Суммы сравниваются без конвертации.")
     add(
         "pay_period",
         "Единица оплаты",
@@ -276,8 +294,8 @@ def profile_form(win, p):
     add("allow_missing", "Разрешить без зарплаты")
     add("tax", "Налоги")
     add("tolerance", "Допуск, %")
-    conditions = tab(
-        "Условия",
+    conditions = form.section(
+        "График, занятость и исключения",
         "Названия как на HH.ru, разделитель — «;». Справочники доступны в настройках.",
     )
     refs = win.db.get("dictionaries", {})
@@ -294,15 +312,17 @@ def profile_form(win, p):
     add("tests", "Исключить вакансии с тестом")
     add("seen", "Не брать просмотренные карточки")
     add("processed", "Исключать обработанные вакансии")
-    companies = tab("Компании", "Точные названия или ID через «;». Чёрный список важнее.")
+    companies = form.section(
+        "Работодатели", "Точные названия или ID через «;». Чёрный список важнее."
+    )
     add("white", "Только эти компании")
     add("black", "Исключить компании")
     add("agencies", "Пропустить агентства при наличии признака")
     add("employer_limit", "На работодателя (0 — без лимита)")
     add("employer_days", "Период лимита в днях")
     add("profile_limit", "Лимит профиля в сутки")
-    tab(
-        "Правила",
+    form.section(
+        "Свои правила и ограничения ИИ",
         "Нужны все условия. Балл ИИ проверяется после анализа.",
     )
     add(
@@ -331,15 +351,11 @@ def profile_form(win, p):
             (words, "mandatory"),
             (words, "forbidden"),
             (pay, "salary_min"),
-            (pay, "salary_max"),
             (pay, "currency"),
-            (pay, "pay_period"),
             (conditions, "cities"),
             (conditions, "areas"),
             (conditions, "formats"),
             (conditions, "experiences"),
-            (companies, "profile_limit"),
-            (profile, "threshold"),
         ]
     ):
         editor = form.widgets[key]
@@ -353,7 +369,12 @@ def profile_form(win, p):
         else:
             grid.addWidget(editor, i // 2, column + 1)
     profile.takeRow(form.widgets["use_ai"])
-    main.addRow(form.widgets["use_ai"])
+    limits.addRow(form.widgets["use_ai"])
+    for source, key in [(profile, "threshold"), (companies, "profile_limit")]:
+        editor = form.widgets[key]
+        field = source.takeRow(editor)
+        editor.setMaximumWidth(240)
+        limits.addRow(field.labelItem.widget(), editor)
     return form
 
 

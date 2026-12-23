@@ -65,11 +65,11 @@ class Options(W.QWidget):
                 True,
             )
         )
-        f.form.addRow(label("Интерфейс", "head"))
+        f.section("Внешний вид и мастер настройки")
         f.add("theme", "Тема").setMaximumWidth(360)
         f.form.addRow("Настройка", row(btn("Открыть мастер", win.wizard), None))
         f.tab(
-            "Аккаунт HH.ru",
+            "HH.ru · API Anything",
             "Для поиска через API Anything нужен Node.js 22.13+. Среда установится при первом подключении.",
         )
         f.form.addRow(
@@ -94,7 +94,8 @@ class Options(W.QWidget):
                 True,
             )
         )
-        f.tab(
+        f.tab("Дополнительно")
+        f.section(
             "Лимиты и расписание",
             "Учитываются отправки из очереди, в том числе с неизвестным результатом. На сайте лимиты приложения не действуют.",
         )
@@ -115,7 +116,7 @@ class Options(W.QWidget):
                 True,
             )
         )
-        f.tab(
+        f.section(
             "Исключения",
             "Для текущего источника. После разблокировки повторите анализ.",
         )
@@ -132,8 +133,8 @@ class Options(W.QWidget):
             self.list.addItem(w)
         f.form.addRow(self.list)
         f.form.addRow(row(btn("Разблокировать выбранное", self.unblock), None))
-        f.tab(
-            "Данные",
+        f.section(
+            "Данные и резервные копии",
             "База, экспорт и копии хранятся локально. Сессия сайта хранится отдельно в data/api-anything и в резервную копию базы не входит.",
         )
         f.form.addRow("Файлы", row(btn("Папка приложения", lambda: win.open(win.root)), None))
@@ -143,7 +144,9 @@ class Options(W.QWidget):
                 btn("Создать копию", self.backup), btn("Восстановить из копии", self.restore), None
             ),
         )
-        f.form.addRow("Очистка", row(btn("Удалить локальные данные", self.wipe, "danger"), None))
+        f.section("Удаление локальных данных")
+        f.form.addRow(row(btn("Удалить локальные данные", self.wipe, "danger"), None))
+        f.section("О приложении")
         f.form.addRow(
             "Версии",
             row(

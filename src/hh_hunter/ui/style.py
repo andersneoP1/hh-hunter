@@ -38,6 +38,8 @@ LIGHT = dict(
 )
 
 PATHS = {
+    "chevron": "M9 5l7 7-7 7",
+    "expanded": "M5 9l7 7 7-7",
     "home": "M3 3h7v8H3z M14 3h7v5h-7z M3 15h7v6H3z M14 12h7v9h-7z",
     "search": "M16 16l5 5 M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0",
     "layers": "M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5",
@@ -114,6 +116,9 @@ def sheet(c):
     QPushButton[kind="link"] {{background:transparent;color:{accent};border:1px solid transparent;padding:3px 6px;}}
     QPushButton[kind="link"]:hover {{background:{soft};}}
     QPushButton[kind="danger"]:enabled {{color:{red};}}
+    QPushButton[kind="fold"] {{text-align:left;color:{text};background:{panel};font-weight:600;padding:7px 10px;}}
+    QPushButton[kind="fold"]:hover {{background:{raised};}}
+    QPushButton[kind="fold"]:checked {{background:{soft};color:{accent};}}
     QPushButton[kind="nav"] {{background:transparent;color:{muted};text-align:left;border:1px solid transparent;padding:0 10px;font-size:13px;}}
     QPushButton[kind="nav"]:hover {{background:{raised};color:{text};}}
     QPushButton[kind="nav"]:checked {{color:{accent};background:{soft};font-weight:600;}}

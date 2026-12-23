@@ -35,6 +35,7 @@ class Form(W.QWidget):
         self.layout_.addWidget(self.tabs)
         self.readers = {}
         self.widgets = {}
+        self.pickers = {}
         self.error = label("", "accent", True)
         self.layout_.addWidget(self.error)
         self.error.hide()
@@ -42,11 +43,13 @@ class Form(W.QWidget):
     def tab(self, name, tip=""):
         body = W.QWidget()
         self.tabs.addTab(scroll(body), name)
-        self.stack = box(body, margin=10, space=12)
+        self.stack = box(body, margin=12, space=14)
         if tip:
             self.stack.addWidget(label(tip, "muted", True))
         self.form = W.QFormLayout()
-        self.form.setSpacing(11)
+        self.form.setHorizontalSpacing(18)
+        self.form.setVerticalSpacing(9)
+        self.form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.form.setFieldGrowthPolicy(W.QFormLayout.AllNonFixedFieldsGrow)
         self.form.setRowWrapPolicy(W.QFormLayout.WrapLongRows)
         self.stack.addLayout(self.form)
@@ -140,7 +143,7 @@ class Form(W.QWidget):
         def select():
             d = W.QDialog(self)
             d.setWindowTitle(title)
-            d.resize(530, 465)
+            d.resize(510, min(440, self.win.height() - 24))
             b = box(d, margin=14)
             search = W.QLineEdit()
             search.setPlaceholderText("Начните вводить название")
@@ -170,12 +173,13 @@ class Form(W.QWidget):
             available.itemChanged.connect(change)
             search.textChanged.connect(render)
             render()
-            b.addWidget(label("Показано до 400 значений. Уточните запрос для поиска.", "muted"))
+            b.addWidget(label("До 400 значений. Уточните запрос, чтобы сузить список.", "muted"))
             b.addLayout(row(None, btn("Применить", d.accept, "primary")))
             if d.exec():
                 w.setText("; ".join(sorted(selected)))
 
-        self.form.addRow("", btn("Выбрать из справочника", select, "link"))
+        self.pickers[key] = btn("Справочник", select, "link")
+        self.form.addRow(self.pickers[key])
 
 
 class Rules(W.QWidget):
@@ -217,7 +221,7 @@ class Rules(W.QWidget):
 def profile_form(win, p):
     form = Form(p, win)
     tab, add = form.tab, form.add
-    tab("Профиль", "Значения списков разделяйте точкой с запятой. Пустое поле снимает ограничение.")
+    profile = tab("Профиль", "Запросы и условия поиска задаются на вкладке «Основные».")
     add("name", "Название")
     add("enabled", "Участвует в поиске")
     add("queries", "Запросы HH.ru", placeholder="Аналитик; Аналитик данных")
@@ -225,24 +229,25 @@ def profile_form(win, p):
     add("sort", "Порядок результатов")
     add("pages", "Страниц на запрос")
     add("per_page", "Вакансий на странице")
-    add("days", "Возраст в днях (0 — любой)")
+    add("days", "Возраст, дней (0 — любой)")
     for model, key, title in [
         (Resume, "resume", "Резюме"),
         (Prompt, "prompt", "Инструкция"),
         (Template, "template", "Письмо"),
     ]:
         add(key, title, [("По умолчанию", "")] + [(x.name, x.id) for x in win.db.items(model)])
-    add("use_ai", "Оценивать вакансии через Ollama")
-    add("threshold", "Минимальный балл ИИ")
-    tab(
-        "Слова",
-        "Каждый список разделяется знаком «;». Запреты действуют независимо от выбранной логики.",
+    add("use_ai", "Оценивать вакансии с ИИ")
+    add("threshold", "Балл ИИ от")
+    main = tab(
+        "Основные",
+        "Разделяйте значения знаком «;». Пустое поле или нулевая граница зарплаты снимает ограничение.",
     )
+    words = tab("Слова и навыки", "Запреты действуют при любой логике. Разделитель списков — «;».")
     for key, text in [
-        ("titles", "Целевые должности (ИЛИ)"),
+        ("titles", "Должности (ИЛИ)"),
         ("mandatory", "Обязательные слова"),
         ("logic", "Логика обязательных слов"),
-        ("forbidden", "Запрещённые слова"),
+        ("forbidden", "Исключить слова"),
         ("match", "Совпадение"),
         ("case", "Учитывать регистр"),
         ("required_skills", "Все обязательные навыки"),
@@ -252,10 +257,7 @@ def profile_form(win, p):
     form.picker(
         "fields", "Поля для поиска", ["Название", "Описание", "Навыки", "Требования", "Обязанности"]
     )
-    tab(
-        "Доход",
-        "Без конвертации. Фильтр валюты применяется ко всем указанным суммам. Ноль снимает границу.",
-    )
+    pay = tab("Зарплата", "Суммы сравниваются в выбранной валюте без конвертации.")
     add(
         "pay_period",
         "Единица оплаты",
@@ -267,21 +269,21 @@ def profile_form(win, p):
             ("За вахту", "FLY_IN_FLY_OUT"),
         ],
     )
-    add("salary_min", "Минимум")
-    add("salary_max", "Максимум")
+    add("salary_min", "Зарплата от")
+    add("salary_max", "Зарплата до")
     add("currency", "Валюта", ["RUR", "USD", "EUR", "KZT", "BYR", "UZS"], choose=True)
     add("salary_mode", "Проверка вилки")
     add("allow_missing", "Разрешить без зарплаты")
     add("tax", "Налоги")
     add("tolerance", "Допуск, %")
-    tab(
+    conditions = tab(
         "Условия",
-        "Укажите названия как на HH.ru через «;». Страны и регионы задаются кодами в запросе HH.ru. Загрузить справочники можно в настройках.",
+        "Названия как на HH.ru, разделитель — «;». Справочники доступны в настройках.",
     )
     refs = win.db.get("dictionaries", {})
     for k, t in [
-        ("areas", "Коды регионов HH.ru"),
-        ("cities", "Разрешённые города"),
+        ("areas", "Регионы (коды HH.ru)"),
+        ("cities", "Города"),
         ("excluded_cities", "Исключённые города и коды"),
         ("formats", "Формат работы"),
         ("experiences", "Опыт"),
@@ -292,29 +294,66 @@ def profile_form(win, p):
     add("tests", "Исключить вакансии с тестом")
     add("seen", "Не брать просмотренные карточки")
     add("processed", "Исключать обработанные вакансии")
-    tab("Компании", "Укажите точные названия или ID через «;». Чёрный список имеет приоритет.")
+    companies = tab("Компании", "Точные названия или ID через «;». Чёрный список важнее.")
     add("white", "Только эти компании")
     add("black", "Исключить компании")
     add("agencies", "Пропустить агентства при наличии признака")
     add("employer_limit", "На работодателя (0 — без лимита)")
     add("employer_days", "Период лимита в днях")
-    add("profile_limit", "На профиль в сутки")
+    add("profile_limit", "Лимит профиля в сутки")
     tab(
         "Правила",
-        "Все условия должны выполняться. Балл ИИ проверяется после анализа. Для остальных полей работают строгие фильтры.",
+        "Нужны все условия. Балл ИИ проверяется после анализа.",
     )
     add(
         "exclusions",
         "Исключить по смыслу (ИИ)",
         placeholder="Холодные звонки; Командировки; Переезд",
     )
-    form.form.addRow(
-        label("Укажите отдельные ограничения через «;». Они требуют анализа ИИ.", "muted", True)
-    )
+    form.form.addRow(label("Разделяйте ограничения знаком «;». Нужен анализ ИИ.", "muted", True))
     rules = Rules(p.rules)
     form.form.addRow(rules)
     form.readers["rules"] = rules.read
     form.rules = rules
+
+    # Move the existing editors and their optional dictionary buttons together.
+    grid = W.QGridLayout()
+    grid.setHorizontalSpacing(12)
+    grid.setVerticalSpacing(10)
+    grid.setColumnMinimumWidth(2, 8)
+    grid.setColumnStretch(1, 1)
+    grid.setColumnStretch(4, 1)
+    main.addRow(grid)
+    for i, (source, key) in enumerate(
+        [
+            (profile, "queries"),
+            (words, "titles"),
+            (words, "mandatory"),
+            (words, "forbidden"),
+            (pay, "salary_min"),
+            (pay, "salary_max"),
+            (pay, "currency"),
+            (pay, "pay_period"),
+            (conditions, "cities"),
+            (conditions, "areas"),
+            (conditions, "formats"),
+            (conditions, "experiences"),
+            (companies, "profile_limit"),
+            (profile, "threshold"),
+        ]
+    ):
+        editor = form.widgets[key]
+        field = source.takeRow(editor)
+        column = (i % 2) * 3
+        grid.addWidget(field.labelItem.widget(), i // 2, column)
+        if key in form.pickers:
+            button = form.pickers[key]
+            source.takeRow(button)
+            grid.addLayout(row(editor, button, space=4), i // 2, column + 1)
+        else:
+            grid.addWidget(editor, i // 2, column + 1)
+    profile.takeRow(form.widgets["use_ai"])
+    main.addRow(form.widgets["use_ai"])
     return form
 
 
@@ -327,7 +366,7 @@ class Profiles(W.QWidget):
         if not filters:
             layout.addLayout(
                 row(
-                    btn("Создать", lambda: self.new(False), "primary", "plus"),
+                    btn("Создать", lambda: self.new(False), "", "plus"),
                     btn("Дублировать", lambda: self.new(True), "", "copy"),
                     btn("Удалить", self.remove, "danger"),
                     None,
@@ -346,7 +385,6 @@ class Profiles(W.QWidget):
                     btn("Сохранить профиль", self.save, "primary", "check"),
                     btn("Запустить выбранные", self.run_group),
                     None,
-                    label("Смена профиля — вверху", "muted"),
                 )
             )
         else:

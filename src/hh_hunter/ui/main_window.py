@@ -93,7 +93,10 @@ class Window(W.QMainWindow):
         sl.addSpacing(3)
         brand = label("HH Hunter", "brand")
         self.extended.append(brand)
-        sl.addLayout(row(glyph("logo", "", 27), brand, None))
+        logo = glyph("logo", "", 27)
+        logo.setAlignment(Qt.AlignCenter)
+        logo.setFixedWidth(42)
+        sl.addLayout(row(logo, brand, None, space=4))
         sl.addSpacing(6)
         self.nav = []
         navbody = W.QWidget()
@@ -109,6 +112,7 @@ class Window(W.QMainWindow):
             button = btn("  " + ("Письма" if i == 6 else name), lambda i=i: self.go(i), "nav")
             button.setIconSize(QSize(17, 17))
             button.setToolTip(name)
+            button.setAccessibleName(name)
             button.setCheckable(True)
             self.nav.append(button)
             nl.addWidget(button)
@@ -128,7 +132,7 @@ class Window(W.QMainWindow):
         head = W.QFrame()
         head.setObjectName("top")
         h = box(head, True, space=12)
-        h.setContentsMargins(20, 10, 20, 10)
+        h.setContentsMargins(20, 9, 20, 9)
         self.hh = label()
         self.ai = label()
         self.active_label = label("Профиль", "muted")
@@ -142,7 +146,8 @@ class Window(W.QMainWindow):
         h.addWidget(self.active_label)
         h.addWidget(self.active)
         right.addWidget(head)
-        content = box(margin=20, space=14)
+        content = box(space=12)
+        content.setContentsMargins(20, 16, 20, 16)
         right.addLayout(content, 1)
         self.title = label("", "title")
         self.run_btn = btn("Запустить поиск", self.start, "primary", "play")
@@ -171,6 +176,7 @@ class Window(W.QMainWindow):
         for w in self.extended:
             w.setVisible(expanded)
         for i, b in enumerate(self.nav):
+            b.setFixedHeight(32 if expanded else 24)
             b.setText("  " + ("Письма" if i == 6 else PAGES[i][0]) if expanded else "")
         self.model_label.setVisible(self.width() >= 1160)
         self.active_label.setVisible(self.width() >= 1060)
@@ -247,11 +253,12 @@ class Window(W.QMainWindow):
             (self.hh, "HH.ru", self.hh_status),
             (self.ai, "ИИ", self.ai_status),
         ]:
-            w.setText(f"●  {name}  ·  {status}")
+            w.setText(f"●  {name}  ·  {status.rsplit(' · ', 1)[-1]}")
             w.setStyleSheet(
                 "font-size:12px;color:" + self.c["accent" if status == "Подключено" else "muted"]
             )
         self.side_mode.setText(f"{self.s.source}  ·  {self.s.mode}")
+        self.hh.setToolTip(self.hh_status)
         self.ai.setToolTip(self.s.model)
         self.model_label.setToolTip(self.s.model)
         busy = self.worker is not None

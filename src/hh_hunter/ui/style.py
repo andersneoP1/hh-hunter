@@ -114,7 +114,7 @@ def sheet(c):
     QPushButton[kind="link"] {{background:transparent;color:{accent};border:1px solid transparent;padding:3px 6px;}}
     QPushButton[kind="link"]:hover {{background:{soft};}}
     QPushButton[kind="danger"]:enabled {{color:{red};}}
-    QPushButton[kind="nav"] {{background:transparent;color:{muted};text-align:left;border:1px solid transparent;padding:5px 9px;font-size:13px;}}
+    QPushButton[kind="nav"] {{background:transparent;color:{muted};text-align:left;border:1px solid transparent;padding:0 10px;font-size:13px;}}
     QPushButton[kind="nav"]:hover {{background:{raised};color:{text};}}
     QPushButton[kind="nav"]:checked {{color:{accent};background:{soft};font-weight:600;}}
     QPushButton:focus, QPushButton[kind]:focus {{border:1px solid {accent};}}

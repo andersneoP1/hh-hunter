@@ -61,7 +61,7 @@ class Home(W.QWidget):
         super().__init__()
         self.win = win
         layout = box(self, space=16)
-        banner, b = card(18, 10)
+        banner, b = card(16, 8)
         self.mode = label("", "muted")
         self.state = label("Готов к поиску", "brand")
         self.status = label("", "muted", True)

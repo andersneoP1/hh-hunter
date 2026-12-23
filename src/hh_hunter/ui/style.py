@@ -5,34 +5,34 @@ from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 DARK = dict(
-    bg="#121316",
-    panel="#191b20",
-    side="#17181c",
-    raised="#22242a",
-    line="#30333b",
-    text="#e8e9ed",
-    muted="#a0a5b1",
-    dim="#7f8591",
-    accent="#68d5b5",
-    soft="#1c3430",
-    hover="#294741",
-    blue="#87c7ba",
-    warn="#dfb478",
-    red="#ef9496",
+    bg="#101419",
+    panel="#171d24",
+    side="#13181f",
+    raised="#202831",
+    line="#2a333e",
+    text="#f0f5fb",
+    muted="#98a9ba",
+    dim="#778b9c",
+    accent="#52ddbc",
+    soft="#163832",
+    hover="#25433f",
+    blue="#80b7ff",
+    warn="#efba74",
+    red="#ff8d8e",
 )
 LIGHT = dict(
-    bg="#f6f7f9",
+    bg="#f1f5f8",
     panel="#ffffff",
-    side="#ffffff",
-    raised="#eef0f3",
-    line="#d5d9de",
+    side="#f9fbfc",
+    raised="#e9eff4",
+    line="#d9e2e8",
     text="#182533",
     muted="#526779",
     dim="#6b8190",
     accent="#007a65",
     soft="#daf4ed",
     hover="#c1e9de",
-    blue="#006853",
+    blue="#2266b1",
     warn="#995606",
     red="#b9323d",
 )
@@ -94,22 +94,22 @@ def sheet(c):
     QFrame#sidebar {{background:{side};border:none;border-right:1px solid {line};}}
     QFrame#sidebar QScrollArea {{background:{side};}}
     QFrame#top {{background:{bg};border:none;border-bottom:1px solid {line}}}
-    QFrame#card {{background:{panel}; border:1px solid {line}; border-radius:9px;}}
+    QFrame#card {{background:{panel}; border:1px solid {line}; border-radius:12px;}}
     QFrame#separator {{ background:{line}; max-height:1px; min-height:1px;}}
     QLabel {{background:transparent;border:none}}
-    QLabel[kind="title"] {{font-size:21px;font-weight:600}}
-    QLabel[kind="metric"] {{font-size:23px;font-weight:600}}
+    QLabel[kind="title"] {{font-size:22px;font-weight:700}}
+    QLabel[kind="metric"] {{font-size:26px;font-weight:600}}
     QLabel[kind="head"] {{font-size:15px;font-weight:600;}}
-    QLabel[kind="brand"] {{font-size:18px;font-weight:600;}}
+    QLabel[kind="brand"] {{font-size:19px;font-weight:700;}}
     QLabel[kind="muted"] {{color:{muted};font-size:12px;}}
     QLabel[kind="sub"] {{color:{muted};font-size:11px;font-weight:600;}}
     QLabel[kind="accent"] {{color:{accent};font-weight:600;}}
-    QLabel[kind="badge"] {{background:{raised};border-radius:6px;padding:5px 9px;font-size:12px;}}
-    QPushButton {{border-radius:6px; padding:5px 11px; background:{raised};border:1px solid {line}; font-weight:500;min-height:20px;}}
+    QLabel[kind="badge"] {{color:{accent};background:{soft};border-radius:6px;padding:5px 9px;font-size:12px;}}
+    QPushButton {{border-radius:8px; padding:5px 11px; background:{raised};border:1px solid {line}; font-weight:500;min-height:20px;}}
     QPushButton:hover {{border-color:{dim};}}
     QPushButton:pressed {{background:{soft};}}
-    QPushButton[kind="primary"]:enabled {{background:#62cfad;color:#0b2b22;border-color:#62cfad;font-weight:600;}}
-    QPushButton[kind="primary"]:enabled:hover {{background:#7ddcbd;}}
+    QPushButton[kind="primary"]:enabled {{background:#52ddbc;color:#0b3028;border-color:#52ddbc;font-weight:600;}}
+    QPushButton[kind="primary"]:enabled:hover {{background:#76eaca;}}
     QPushButton[kind="primary"]:enabled:pressed {{background:#51bc9b;}}
     QPushButton[kind="link"] {{background:transparent;color:{accent};border:1px solid transparent;padding:3px 6px;}}
     QPushButton[kind="link"]:hover {{background:{soft};}}
@@ -133,7 +133,7 @@ def sheet(c):
     QSpinBox::up-arrow,QDoubleSpinBox::up-arrow {{image:url("{icons}/up.svg");width:13px;height:13px;}}
     QSpinBox::up-button,QDoubleSpinBox::up-button,QSpinBox::down-button,QDoubleSpinBox::down-button {{width:19px;border:none;}}
     QCheckBox::indicator {{width:15px;height:15px;border-radius:4px;border:1px solid {muted};background:{raised};}}
-    QCheckBox::indicator:checked {{image:url("{icons}/check.svg");background:#62cfad;border-color:#62cfad;}}
+    QCheckBox::indicator:checked {{image:url("{icons}/check.svg");background:#52ddbc;border-color:#52ddbc;}}
     QComboBox QAbstractItemView, QMenu {{background:{raised};color:{text};border:1px solid {line};selection-background-color:{hover};}}
     QMenu::item {{padding:7px 15px;}}
     QMenu::item:selected {{background:{hover}}}

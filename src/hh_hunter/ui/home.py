@@ -5,14 +5,14 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
 
 from ..models import DEMO, LOCAL
-from .widgets import box, btn, card, label, line, row, short
+from .widgets import box, btn, card, glyph, label, line, row, short
 
 
 class Radar(W.QFrame):
     def __init__(self, c):
         super().__init__()
         self.c = c
-        self.setMinimumHeight(174)
+        self.setMinimumHeight(148)
 
     def paintEvent(self, e):
         p = QPainter(self)
@@ -60,38 +60,42 @@ class Home(W.QWidget):
     def __init__(self, win):
         super().__init__()
         self.win = win
-        layout = box(self, space=16)
-        banner, b = card(16, 8)
-        self.mode = label("", "muted")
+        layout = box(self, space=12)
+        banner = Radar(win.c)
+        b = box(banner, margin=20, space=5)
+        b.setContentsMargins(20, 17, 250, 17)
+        self.mode = label("", "accent")
         self.state = label("Готов к поиску", "brand")
         self.status = label("", "muted", True)
-        b.addLayout(row(self.state, None, self.mode))
+        b.addWidget(self.mode)
+        b.addWidget(self.state)
         b.addWidget(self.status)
+        b.addStretch()
         self.bar = W.QProgressBar()
+        self.bar.setMaximumWidth(440)
         self.bar.setTextVisible(False)
         self.progress = label("0 / 0", "muted")
-        b.addLayout(row(self.bar, self.progress))
+        b.addLayout(row(self.bar, self.progress, None))
         layout.addWidget(banner)
         self.values = []
         metrics = row(space=12)
-        for name, _sym, _shade in [
+        for name, sym, shade in [
             ("Найдено", "search", "blue"),
             ("Оценено ИИ", "ai", "blue"),
             ("Подходят", "check", "accent"),
             ("В очереди", "queue", "accent"),
         ]:
-            m = box(space=2)
-            m.addWidget(label(name, "muted"))
+            tile, m = card(14, 4)
+            m.addLayout(row(label(name, "muted"), None, glyph(sym, win.c[shade], 18)))
             number = label(0, "metric")
             self.values.append(number)
             m.addWidget(number)
-            metrics.addLayout(m, 1)
-        b.addLayout(metrics)
-        b.addWidget(line())
+            metrics.addWidget(tile, 1)
+        layout.addLayout(metrics)
         self.extra = label("", "muted")
-        b.addWidget(self.extra)
-        bottom = row(space=34)
-        m = box(space=10)
+        layout.addWidget(self.extra)
+        bottom = row(space=12)
+        events, m = card(16, 8)
         m.addLayout(
             row(
                 label("Последние события", "head"),
@@ -100,11 +104,11 @@ class Home(W.QWidget):
             )
         )
         m.addWidget(line())
-        self.feed = box(space=10)
+        self.feed = box(space=8)
         m.addLayout(self.feed)
         m.addStretch()
-        bottom.addLayout(m, 5)
-        m = box(space=10)
+        bottom.addWidget(events, 5)
+        filters, m = card(16, 8)
         m.addLayout(
             row(label("Условия поиска", "head"), None, btn("Изменить", lambda: win.go(3), "link"))
         )
@@ -124,7 +128,7 @@ class Home(W.QWidget):
         else:
             m.addWidget(label("Создайте первый профиль", "muted"))
         m.addStretch()
-        bottom.insertLayout(0, m, 4)
+        bottom.insertWidget(0, filters, 4)
         layout.addLayout(bottom)
         layout.addStretch()
         self.refresh()

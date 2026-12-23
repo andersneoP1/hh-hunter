@@ -45,7 +45,7 @@ OUTCOMES = [UNKNOWN, SENT, "Приглашение", "Отказ", "Отклик
 
 def explanation(a):
     if not a:
-        return "Нет оценки. Непроверенные вакансии требуют ручного решения."
+        return "Нет оценки ИИ. Проверьте вакансию вручную."
     lines = [
         f"Соответствие {a.score} / 100     •     Уверенность модели {a.confidence:.0%}",
         a.summary,
@@ -77,14 +77,15 @@ class Catalog(W.QWidget):
         self.queue = index == 4
         self.history = index == 8
         self.index = index
-        layout = box(self, space=12)
+        layout = box(self, space=9)
         top = row(label(win.s.source, "badge"))
         self.search = W.QLineEdit()
-        self.search.setPlaceholderText("Название, компания, город или навык")
+        self.search.setPlaceholderText("Поиск по вакансиям")
+        self.search.setToolTip("Название, компания, город, навык или описание")
         self.search.setClearButtonEnabled(True)
         top.addWidget(self.search, 2)
         self.status = combo()
-        self.status.setMinimumWidth(170)
+        self.status.setMinimumWidth(156)
         top.addWidget(self.status)
         self.profile = combo(
             [("Все профили", "")] + [(p.name, p.id) for p in win.db.items(Profile)]
@@ -103,12 +104,17 @@ class Catalog(W.QWidget):
             top.addWidget(btn("Вставить текст", self.paste, "", "plus"))
         layout.addLayout(top)
         self.t = table(COLUMNS)
-        for i, width in enumerate([240, 150, 157, 125, 137, 165, 145, 55, 188, 220, 170]):
+        for i, width in enumerate([210, 135, 156, 129, 154, 145, 124, 56, 158, 200, 150]):
             self.t.setColumnWidth(i, width)
             self.t.setColumnHidden(i, i in win.s.hidden and i != 0)
-        self.t.horizontalHeader().setStretchLastSection(True)
+        header = self.t.horizontalHeader()
+        # Keep the score and status in sight on narrow windows.
+        header.moveSection(header.visualIndex(7), 3)
+        header.moveSection(header.visualIndex(8), 4)
+        header.setStretchLastSection(True)
         self.t.horizontalHeader().setMinimumSectionSize(54)
-        self.t.setColumnWidth(0, 207)
+        self.t.horizontalHeaderItem(2).setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.t.horizontalHeaderItem(7).setTextAlignment(Qt.AlignCenter)
         self.t.setSortingEnabled(True)
         profile = win.profile()
         order = (
@@ -119,11 +125,11 @@ class Catalog(W.QWidget):
         self.t.sortItems(order, Qt.DescendingOrder)
         self.t.itemDoubleClicked.connect(lambda item: self.details(item.data(Qt.UserRole)))
         self.t.itemSelectionChanged.connect(self.selection)
-        self.t.setMinimumHeight(190)
+        self.t.setMinimumHeight(128)
         layout.addWidget(self.t, 1)
         self.summary = label("", "muted", True)
         layout.addWidget(self.summary)
-        self.open_btn = btn("Карточка", self.details, "primary", "open")
+        self.open_btn = btn("Открыть", self.details, "primary", "open")
         self.retry = btn("Анализ", self.again, "", "ai")
         self.remove = btn("Убрать из очереди" if self.queue else "Исключить", self.exclude)
         self.block = btn("В чёрный список", self.block_jobs, "danger")
@@ -217,8 +223,15 @@ class Catalog(W.QWidget):
             )
         self.t.setSortingEnabled(False)
         fill(self.t, rows)
+        font = self.t.font()
+        font.setWeight(font.Weight.DemiBold)
         for i in range(len(rows)):
+            self.t.item(i, 0).setFont(font)
+            self.t.item(i, 1).setForeground(QColor(self.win.c["muted"]))
+            self.t.item(i, 2).setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
             score = self.t.item(i, 7)
+            score.setTextAlignment(Qt.AlignCenter)
+            score.setFont(font)
             if score.text() != "—":
                 score.setForeground(QColor(self.win.c["blue"]))
             state = self.t.item(i, 8)
@@ -244,16 +257,14 @@ class Catalog(W.QWidget):
         self.open_btn.setEnabled(bool(job))
         for w in (self.retry, self.remove, self.block):
             w.setEnabled(bool(job) and not self.history)
-        msg = "Нет результатов. Измените отбор или запустите поиск."
+        msg = "Нет вакансий. Измените фильтры или запустите поиск."
         if self.history:
-            msg = "Здесь появятся отмеченные вручную и синхронизированные отклики."
+            msg = "Здесь появятся отмеченные и синхронизированные отклики."
         if self.queue:
-            msg = "В очереди пока нет вакансий. Откройте карточку в поиске или дождитесь анализа."
+            msg = "Очередь пуста. Добавьте вакансию из карточки или дождитесь анализа."
         if job:
-            msg = (
-                f"Выбрано {len(keys)} из {self.t.rowCount()}   ·   "
-                + (job["reason"] or job["v"].title)
-                + "   ·   Двойной щелчок откроет карточку"
+            msg = f"Выбрано {len(keys)} из {self.t.rowCount()}   ·   " + (
+                job["reason"] or job["v"].title
             )
         self.summary.setText(msg)
 
@@ -296,9 +307,11 @@ class Details(W.QDialog):
         self.v = v = job["v"]
         self.p = win.db.find(Profile, job["profile"])
         self.setWindowTitle("Карточка вакансии")
-        self.resize(min(910, win.width() - 60), min(720, win.height() - 70))
-        body = box(self, margin=22, space=12)
-        body.addLayout(row(label(v.title, "brand", True), None, label(job["status"], "badge")))
+        self.resize(min(880, win.width() - 36), min(660, win.height() - 32))
+        body = box(self, margin=16, space=9)
+        heading = row(label(v.title, "brand", True), label(job["status"], "muted"))
+        heading.setStretch(0, 1)
+        body.addLayout(heading)
         body.addWidget(
             label(
                 "   ·   ".join(
@@ -308,19 +321,19 @@ class Details(W.QDialog):
                 True,
             )
         )
-        self.info = label(job["reason"], "accent", True)
+        self.info = label(job["reason"], "", True)
         body.addWidget(self.info)
         tabs = W.QTabWidget()
         desc = "\n\n".join(
             filter(None, [v.description, v.requirement, v.responsibility, ", ".join(v.skills)])
         )
         tabs.addTab(
-            read_only(desc or "Полное описание не было загружено. Откройте оригинал на HH.ru."),
+            read_only(desc or "Нет полного описания. Откройте вакансию на HH.ru."),
             "Описание",
         )
         a = job["assessment"]
         duration = f"   ·   {job['seconds']:.1f} с" if job["seconds"] else ""
-        tabs.addTab(read_only(explanation(a)), "Оценка" + duration)
+        tabs.addTab(read_only(explanation(a)), "Оценка ИИ" + duration)
         r = win.db.find(Resume, job["resume"])
         self.resume = r
         tabs.addTab(
@@ -329,14 +342,12 @@ class Details(W.QDialog):
         )
         self.letter = W.QPlainTextEdit()
         self.letter.setPlainText(job["letter"])
-        self.letter.setPlaceholderText("Подготовьте письмо по шаблону или напишите его здесь…")
+        self.letter.setPlaceholderText("Подготовьте письмо по шаблону или введите текст…")
         self.letter.setReadOnly(bool(job["reply"]))
         tabs.addTab(self.letter, "Письмо")
         self.tabs = tabs
         body.addWidget(tabs)
-        body.addWidget(
-            label("Сверьте выводы модели и факты в письме с резюме перед отправкой.", "muted", True)
-        )
+        body.addWidget(label("Перед отправкой сверьте оценку ИИ и письмо с резюме.", "muted", True))
         link = btn("Открыть на HH.ru", lambda: QDesktopServices.openUrl(QUrl(v.url)), "", "open")
         link.setEnabled(bool(v.url))
         if v.source == LIVE and not v.description:
@@ -344,7 +355,7 @@ class Details(W.QDialog):
         if not v.url:
             link.setToolTip("Тестовые вакансии не опубликованы")
         copy = btn(
-            "Копировать",
+            "Копировать письмо",
             lambda: W.QApplication.clipboard().setText(self.letter.toPlainText()),
             "",
             "copy",
@@ -354,6 +365,7 @@ class Details(W.QDialog):
             actions.addWidget(btn("Подготовить письмо", self.prepare))
             actions.addWidget(btn("Сохранить", self.save))
             actions.addWidget(btn("Анализ", self.again))
+        actions.addStretch()
         body.addLayout(actions)
         bottom = row()
         if job["reply"]:

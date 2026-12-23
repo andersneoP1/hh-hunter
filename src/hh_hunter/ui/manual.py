@@ -35,12 +35,12 @@ class Paste(W.QDialog):
     def __init__(self, parent):
         super().__init__(parent)
         self.setWindowTitle("Вакансия из текста")
-        self.resize(690, min(745, parent.height() - 35))
-        b = box(self, margin=18)
+        self.resize(650, min(660, parent.height() - 35))
+        b = box(self, margin=16, space=8)
         b.addWidget(label("Локальная вакансия", "brand"))
         b.addWidget(
             label(
-                "Откроется отдельная коллекция «Из текста» в тестовом режиме. Страница по ссылке не загружается. Для анализа используется активный профиль.",
+                "Коллекция «Из текста» откроется в тестовом режиме с активным профилем. Ссылка не загружается.",
                 "muted",
                 True,
             )
@@ -48,6 +48,7 @@ class Paste(W.QDialog):
         body = W.QWidget()
         b.addWidget(scroll(body), 1)
         form = W.QFormLayout(body)
+        form.setVerticalSpacing(8)
         self.fields = {}
         for key, text in [
             ("title", "Вакансия *"),
@@ -64,7 +65,7 @@ class Paste(W.QDialog):
         ]:
             w = W.QPlainTextEdit() if key == "description" else W.QLineEdit()
             if key == "description":
-                w.setMinimumHeight(132)
+                w.setMinimumHeight(104)
             if key == "currency":
                 w.setText("RUR")
             self.fields[key] = w

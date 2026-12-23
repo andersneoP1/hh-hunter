@@ -27,8 +27,8 @@ class Events(W.QWidget):
         tabs.addTab(self.events, "События")
         tabs.addTab(self.runs, "Запуски · " + win.s.source)
         for t in (self.events, self.runs):
-            t.setColumnWidth(0, 177)
-            t.setColumnWidth(1, 182 if t == self.runs else 112)
+            t.setColumnWidth(0, 162)
+            t.setColumnWidth(1, 162 if t == self.runs else 100)
             t.horizontalHeader().setStretchLastSection(True)
         layout.addWidget(tabs)
         layout.addLayout(
@@ -95,7 +95,7 @@ class Statistics(W.QWidget):
     def __init__(self, win):
         super().__init__()
         self.win = win
-        layout = box(self, space=14)
+        layout = box(self, space=10)
         self.period = combo(
             [("Сегодня", 1), ("За 7 дней", 7), ("За 30 дней", 30), ("За всё время", 0)], 30
         )
@@ -124,7 +124,7 @@ class Statistics(W.QWidget):
             self.holder.takeAt(0).widget().deleteLater()
         body = W.QWidget()
         self.holder.addWidget(body)
-        layout = box(body, space=14)
+        layout = box(body, space=12)
         days = self.period.currentData()
         since = (
             (
@@ -136,9 +136,9 @@ class Statistics(W.QWidget):
         )
         self.jobs = self.win.db.jobs(self.win.s.source, since, self.profile.currentData())
         stats = summarize(self.jobs)
-        summary, metrics = card()
+        summary, metrics = card(14, 8)
         grid = W.QGridLayout()
-        grid.setSpacing(14)
+        grid.setSpacing(9)
         metrics.addLayout(grid)
         for i, (name, value) in enumerate(
             (k, v) for k, v in stats.items() if not isinstance(v, dict)
@@ -150,7 +150,7 @@ class Statistics(W.QWidget):
         layout.addWidget(summary)
         layout.addWidget(
             label(
-                "Период считается с даты первого обнаружения. Отправки учитываются по отметкам и истории. Зарплата группируется по нижней границе, если её нет — по верхней.",
+                "Период — с первого обнаружения. Отклики — по отметкам и истории. Зарплата — по нижней границе, иначе по верхней.",
                 "muted",
                 True,
             )
@@ -158,11 +158,11 @@ class Statistics(W.QWidget):
         for k, values in stats.items():
             if not isinstance(values, dict):
                 continue
-            panel, b = card()
+            b = box(space=7)
             b.addWidget(label(k, "head"))
             maximum = 100 if "%" in k else max(values.values(), default=1)
             if not values:
-                b.addWidget(label("Нет данных за выбранный период", "muted"))
+                b.addWidget(label("Нет данных за период", "muted"))
             for name, count in sorted(values.items(), key=lambda x: -x[1])[:10]:
                 title = label(name, "", True)
                 title.setFixedWidth(244)
@@ -170,7 +170,8 @@ class Statistics(W.QWidget):
                 bar.setTextVisible(False)
                 bar.setValue(int(100 * count / maximum))
                 b.addLayout(row(title, bar, label(count, "accent")))
-            layout.addWidget(panel)
+            layout.addLayout(b)
+            layout.addSpacing(6)
         layout.addStretch()
 
     def save(self):

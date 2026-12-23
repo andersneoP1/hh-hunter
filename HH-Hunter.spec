@@ -8,7 +8,7 @@ a = Analysis(
     pathex=[str(root/"src")],
     binaries=[],
     datas=collect_data_files("docx")+[(str(root/"src"/"hh_hunter"/"ui"/"icons"), "hh_hunter/ui/icons")],
-    hiddenimports=["win32crypt","pywintypes"],
+    hiddenimports=[],
     hookspath=[],hooksconfig={},runtime_hooks=[],
     excludes=["tkinter","pytest","setuptools","PySide6.QtQml","PySide6.QtQuick","PySide6.QtWebEngineCore","PySide6.QtPdf"],
     noarchive=False, optimize=0,

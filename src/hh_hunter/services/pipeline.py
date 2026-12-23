@@ -50,14 +50,13 @@ class Pipeline:
     def __init__(
         self,
         store: Store,
-        vault,
+        context,
         control: Control,
         notify=lambda progress: None,
         hh_factory=HHClient,
         ai_factory=OllamaClient,
     ):
         self.db = store
-        self.vault = vault
         self.control = control
         self.notify = notify
         self.hh_factory = hh_factory
@@ -203,7 +202,7 @@ class Pipeline:
                 if self.s.source == LIVE:
                     self.report("Проверка HH.ru")
                     self.hh = self.hh_factory(
-                        self.vault, self.db, self.control, interval=self.s.interval
+                        None, self.db, self.control, interval=self.s.interval
                     )
                     stack.callback(self.hh.close)
                     self.hh.check_search()

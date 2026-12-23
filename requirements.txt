@@ -1,8 +1,8 @@
 PySide6-Essentials>=6.8.3,<6.9
 httpx>=0.28.1,<0.29
+api-anything @ git+https://github.com/goodnight000/api-anything@88c33a0f091c436b06831fea294e450988035e01#subdirectory=python
 pydantic>=2.11,<3
 openpyxl>=3.1.5,<4
 regex>=2025.7.34
 pypdf>=6.1
 python-docx>=1.2,<2
-pywin32>=310; sys_platform=="win32"

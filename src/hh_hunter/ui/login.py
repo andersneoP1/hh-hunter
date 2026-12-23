@@ -1,26 +1,12 @@
-"""Browser OAuth flow. Listen on loopback only, or accept an exact redirect URL."""
+"""Website session owned by API Anything. No OAuth registration."""
 
-from urllib.parse import urlsplit
+import json
 
 from PySide6 import QtWidgets as W
-from PySide6.QtCore import QTimer, QUrl
-from PySide6.QtGui import QDesktopServices
-from PySide6.QtNetwork import QHostAddress, QTcpServer
+from PySide6.QtCore import QProcess, QProcessEnvironment
 
-from ..api.hh_client import CALLBACK, HHClient, OAuth
-from ..api.transport import Problem
-from .widgets import ask, box, btn, label, row
-
-
-class Pending:
-    def __init__(self, fields):
-        self.data = fields
-
-    def read(self):
-        return self.data.copy()
-
-    def write(self, data):
-        self.data = data
+from ..api.anything import runtime_options
+from .widgets import box, btn, label
 
 
 class Login(W.QDialog):
@@ -28,212 +14,95 @@ class Login(W.QDialog):
         super().__init__(win)
         self.win = win
         self.setWindowTitle("Подключить HH.ru")
-        self.resize(630, min(452, win.height() - 12))
-        layout = box(self, margin=16, space=7)
-        heading = row(label("Вход на HH.ru", "brand"), None)
-        layout.addLayout(heading)
-        layout.addWidget(
+        self.resize(500, 220)
+        body = box(self, margin=18, space=12)
+        body.addWidget(label("Вход на HH.ru", "brand"))
+        body.addWidget(
             label(
-                "Укажите данные приложения с dev.hh.ru и точный Redirect URI. Вводите пароль только на HH.ru. Ключи защищены Windows DPAPI.",
+                "Войдите в окне API Anything и закройте его после входа. "
+                "Вводите пароль только на сайте HH.ru.",
                 "muted",
                 True,
             )
         )
-        heading.addWidget(
-            btn(
-                "Регистрация приложения",
-                lambda: QDesktopServices.openUrl(QUrl("https://dev.hh.ru/admin")),
-                "link",
-                "open",
+        body.addWidget(
+            label(
+                "Для резюме и истории нужен вход. Искать вакансии можно без него.",
+                "muted",
+                True,
             )
         )
-        self.app_only = W.QCheckBox("Только поиск по токену приложения")
-        layout.addWidget(self.app_only)
-        form = W.QFormLayout()
-        form.setSpacing(7)
-        layout.addLayout(form)
-        self.fields = {}
-        for key, title in [
-            ("contact", "Контакт разработчика"),
-            ("client_id", "Client ID"),
-            ("secret", "Client Secret"),
-            ("redirect", "Redirect URI"),
-            ("access", "Токен приложения"),
-        ]:
-            w = W.QLineEdit()
-            if key == "redirect":
-                w.setText(CALLBACK)
-            if key == "contact":
-                w.setPlaceholderText("E-mail для HH-User-Agent")
-            if key in ("secret", "access"):
-                w.setEchoMode(W.QLineEdit.Password)
-            self.fields[key] = w
-            form.addRow(title, w)
-        agreement = row()
-        agreement.addWidget(
-            btn(
-                "Оферта HH.ru",
-                lambda: QDesktopServices.openUrl(QUrl("https://hh.ru/account/agreement")),
-                "link",
-                "open",
-            )
-        )
-        self.agree = W.QCheckBox("Я ознакомился с соглашением и принимаю его условия")
-        agreement.insertWidget(0, self.agree)
-        agreement.insertStretch(1)
-        layout.addLayout(agreement)
         self.launch = btn("Войти в браузере", self.start, "primary", "open")
-        layout.addWidget(self.launch)
-        self.feedback = label(
-            "При локальном Redirect URI приложение примет ответ автоматически.", "muted", True
-        )
-        layout.addWidget(self.feedback)
-        self.location = W.QLineEdit()
-        self.location.setEchoMode(W.QLineEdit.Password)
-        self.location.setPlaceholderText("При необходимости вставьте полный адрес после входа")
-        self.submit = btn("Завершить", lambda: self.finish(self.location.text().strip()))
-        self.submit.setEnabled(False)
-        layout.addLayout(row(self.location, self.submit))
-        layout.addStretch()
-        self.server = QTcpServer(self)
-        self.server.newConnection.connect(self.incoming)
-        self.finished.connect(lambda _: self.server.close())
-        self.oauth = None
-        self.waiting = False
+        body.addWidget(self.launch)
+        self.feedback = label("", "muted", True)
+        body.addWidget(self.feedback)
+        self.process = QProcess(self)
+        self.process.finished.connect(self.finished_login)
+        self.process.errorOccurred.connect(self.process_error)
+        self.process.readyReadStandardError.connect(lambda: self.process.readAllStandardError())
+        self.output = bytearray()
+        self.preparing = False
+        self.process.readyReadStandardOutput.connect(self.read_output)
 
-        def switch(enabled):
-            self.server.close()
-            self.oauth = None
-            self.submit.setEnabled(False)
-            for k, edit in self.fields.items():
-                form.setRowVisible(edit, k == "contact" or (k == "access") == enabled)
-            self.launch.setText("Проверить и сохранить токен" if enabled else "Войти в браузере")
-            self.location.setVisible(not enabled)
-            self.submit.setVisible(not enabled)
-            self.feedback.setText(
-                "Для истории и резюме нужен вход соискателя."
-                if enabled
-                else "При локальном Redirect URI приложение примет ответ автоматически."
-            )
-
-        self.app_only.toggled.connect(switch)
-        switch(False)
+    def read_output(self):
+        self.output.extend(bytes(self.process.readAllStandardOutput()))
+        del self.output[:-65536]
 
     def start(self):
-        self.server.close()
-        if not self.agree.isChecked():
-            self.feedback.setText("Для подключения требуется согласие с офертой")
+        if not self.win.idle() or self.process.state() != QProcess.NotRunning:
             return
-        fields = {k: w.text().strip() for k, w in self.fields.items()}
-        if self.win.vault.path.exists() and not ask(
-            self,
-            "Заменить текущее подключение при успешной проверке? Используйте тот же аккаунт, чтобы не смешивать данные.",
-        ):
-            return
-        if self.app_only.isChecked():
-            if not fields["access"]:
-                self.feedback.setText("Укажите токен приложения")
-                return
-            self.pending = Pending({k: fields[k] for k in ("contact", "access")})
-            self.finish("")
-            return
-        fields.pop("access")
-        if not all(fields.values()):
-            self.feedback.setText("Заполните все поля")
-            return
-        self.pending = Pending(fields)
-        try:
-            HHClient(self.pending).close()
-            self.oauth = OAuth(fields["client_id"], fields["redirect"])
-        except Problem as e:
-            self.feedback.setText(str(e))
-            return
-        target = urlsplit(self.oauth.redirect)
-        if target.hostname == "127.0.0.1":
-            try:
-                if not target.port or not self.server.listen(
-                    QHostAddress.SpecialAddress.LocalHost, target.port
-                ):
-                    self.feedback.setText(
-                        "Локальный порт недоступен. Проверьте зарегистрированный Redirect URI"
-                    )
-                    return
-            except ValueError:
-                self.feedback.setText("Проверьте порт")
-                return
-        self.submit.setEnabled(True)
-        self.feedback.setText(
-            "Разрешите доступ на HH.ru. Если автоматический возврат не сработал, вставьте адрес из браузера ниже."
-        )
-        if not QDesktopServices.openUrl(QUrl(self.oauth.url)):
-            self.feedback.setText("Не удалось запустить системный браузер")
-
-    def incoming(self):
-        while self.server.hasPendingConnections():
-            socket = self.server.nextPendingConnection()
-            socket.setReadBufferSize(16384)
-            socket.readyRead.connect(lambda s=socket: self.receive(s))
-            socket.disconnected.connect(socket.deleteLater)
-            QTimer.singleShot(8000, socket, socket.disconnectFromHost)
-
-    def receive(self, socket):
-        if not socket.canReadLine():
-            return
-        line = bytes(socket.readLine(8192)).decode("ascii", "ignore").split()
-        path = line[1] if len(line) == 3 and line[0] == "GET" else ""
-        valid = self.oauth and path.split("?")[0] == urlsplit(self.oauth.redirect).path
-        socket.write(
-            b"HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n"
-            + "Вернитесь в HH Hunter для проверки входа.".encode()
-        )
-        socket.disconnectFromHost()
-        if valid and not self.waiting:
-            self.finish(self.oauth.redirect + "?" + path.partition("?")[2])
-
-    def finish(self, location):
-        if (
-            (not self.oauth and not self.app_only.isChecked())
-            or self.waiting
-            or not self.agree.isChecked()
-        ):
-            return
-        self.waiting = True
-        self.location.clear()
         self.launch.setEnabled(False)
-        self.feedback.setText("Проверяем доступ…")
-        self.app_only.setEnabled(False)
-        self.submit.setEnabled(False)
-        application = self.app_only.isChecked()
+        self.preparing = True
+        self.feedback.setText("Подготавливаем API Anything…")
+        self.win.work(
+            "Подготовка API Anything",
+            lambda c, e: runtime_options(self.win.root / "data"),
+            self.open_login,
+            self.prepare_failed,
+        )
 
-        def task(control, emit):
-            hh = HHClient(self.pending, self.win.db, control, interval=self.win.s.interval)
+    def prepare_failed(self, error):
+        self.preparing = False
+        self.launch.setEnabled(True)
+        self.feedback.setText(error)
+
+    def open_login(self, options):
+        self.preparing = False
+        env = QProcessEnvironment.systemEnvironment()
+        for key, value in options["env"].items():
+            env.insert(key, value)
+        self.process.setProcessEnvironment(env)
+        self.launch.setEnabled(False)
+        self.output.clear()
+        self.feedback.setText("Войдите на HH.ru в открывшемся окне и закройте его после входа.")
+        argv = options["command"] + ["login", "hh", "--window"]
+        self.win.login_process = self.process
+        self.process.start(argv[0], argv[1:])
+
+    def process_error(self, _):
+        self.launch.setEnabled(True)
+        self.feedback.setText("Не удалось запустить API Anything. Проверьте Node.js и сеть.")
+
+    def finished_login(self, code, _):
+        self.read_output()
+        self.launch.setEnabled(True)
+        result = {}
+        for line in self.output.decode("utf-8", "replace").splitlines():
             try:
-                if application:
-                    if not hh.check_search().get("is_application"):
-                        raise Problem("Требуется токен приложения")
-                else:
-                    hh.exchange(self.oauth, location)
-                    self.pending.data.pop("secret", None)
-                self.win.vault.write(self.pending.data)
-            finally:
-                hh.close()
-
-        def done(_):
-            self.win.hh_status = "Подключено"
-            self.win.note("HH.ru подключён. Выберите источник вакансий в настройках")
-            self.waiting = False
-            self.accept()
-
-        def fail(error):
-            self.waiting = False
-            self.app_only.setEnabled(True)
-            self.submit.setEnabled(True)
-            self.launch.setEnabled(True)
-            self.feedback.setText(error)
-
-        if not self.win.work("Подключение HH.ru", task, done, fail):
-            fail("Дождитесь окончания операции")
+                parsed = json.loads(line)
+                if isinstance(parsed, dict):
+                    result = parsed
+            except ValueError:
+                pass
+        self.output.clear()
+        if code == 0 and result.get("ok") and result.get("loggedIn"):
+            self.win.hh_status = "Сессия сайта"
+            self.feedback.setText("Сессия HH.ru сохранена API Anything на этом компьютере.")
+        else:
+            self.feedback.setText("Вход не подтверждён. Публичный поиск доступен без входа.")
 
     def reject(self):
-        if not self.waiting:
+        if not self.preparing and self.process.state() == QProcess.NotRunning:
             super().reject()
+        else:
+            self.feedback.setText("Завершите вход и закройте окно браузера API Anything.")

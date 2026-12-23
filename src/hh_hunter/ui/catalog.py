@@ -120,7 +120,9 @@ class Catalog(W.QWidget):
         order = (
             7
             if self.queue or not profile
-            else {"По зарплате": 2, "По свежести": 6, "По соответствию": 7}[profile.sort]
+            else {"Как на сайте": 0, "По зарплате": 2, "По свежести": 6, "По соответствию": 7}[
+                profile.sort
+            ]
         )
         self.t.sortItems(order, Qt.DescendingOrder)
         self.t.itemDoubleClicked.connect(lambda item: self.details(item.data(Qt.UserRole)))
@@ -381,7 +383,7 @@ class Details(W.QDialog):
             if not job["queued"]:
                 bottom.addWidget(btn("В очередь", self.enqueue, "primary", "plus"))
             elif win.s.mode == SEMI and v.source == LIVE:
-                bottom.addWidget(btn("Перейти к отклику", self.handoff, "primary", "send"))
+                bottom.addWidget(btn("Отправить отклик", self.handoff, "primary", "send"))
             else:
                 bottom.addWidget(label("Отправка недоступна", "muted"))
         bottom.addStretch()
@@ -394,7 +396,7 @@ class Details(W.QDialog):
             return
 
         def read(control, emit):
-            hh = HHClient(self.win.vault, self.win.db, control, interval=self.win.s.interval)
+            hh = HHClient(None, self.win.db, control, interval=self.win.s.interval)
             try:
                 fresh = hh.details(self.v)
                 self.win.db.details(fresh)
@@ -520,18 +522,23 @@ class Details(W.QDialog):
         try:
             self.valid()
             self.win.db.authorize_handoff(self.key)
+            resume = self.win.db.find(Resume, self.job["resume"])
+            if not resume or not resume.remote_id:
+                raise Problem(
+                    "Выберите в профиле резюме, загруженное с HH.ru, и повторите подготовку"
+                )
         except (Problem, ValueError) as e:
             self.info.setText(str(e))
             return
         if not ask(
             self,
-            "Проверить вакансию, скопировать письмо и открыть HH.ru? Отправьте отклик на сайте самостоятельно. После этого отметьте результат в истории.",
+            f"Отправить отклик на «{self.v.title}» в «{self.v.company}» с резюме «{resume.name}» и письмом из карточки? После подтверждения данные будут переданы HH.ru через API Anything.",
         ):
             return
         self.save()
 
         def refresh(control, emit):
-            hh = HHClient(self.win.vault, self.win.db, control, interval=self.win.s.interval)
+            hh = HHClient(None, self.win.db, control, interval=self.win.s.interval, writes=True)
             try:
                 fresh = hh.details(self.v)
                 self.win.db.details(fresh)
@@ -550,20 +557,18 @@ class Details(W.QDialog):
                     raise Problem(
                         "Вакансия изменилась, закрыта или отклик уже существует. Проверьте карточку"
                     )
+                hh.application_status(fresh, resume, self.job["letter"])
+                # Persist UNKNOWN before the write; crashes and timeouts cannot resend it.
+                self.win.db.authorize_handoff(self.key, True)
+                hh.submit(fresh, resume, self.job["letter"], confirmed=True)
+                self.win.db.sync_reply(fresh.id, "Отклик на HH.ru")
             finally:
                 hh.close()
 
         def ready(_):
-            try:
-                self.win.db.authorize_handoff(self.key, True)
-            except ValueError as e:
-                self.win.note(str(e), True)
-                return
-            if self.job["letter"]:
-                W.QApplication.clipboard().setText(self.job["letter"])
-            QDesktopServices.openUrl(QUrl(self.v.url))
+            self.win.note("Отклик подтверждён в истории HH.ru")
             self.win.go(8)
 
         self.job["letter"] = self.letter.toPlainText()
         self.accept()
-        self.win.work("Проверка перед откликом", refresh, ready, lambda _: self.win.go(4))
+        self.win.work("Отправка отклика", refresh, ready, lambda _: self.win.go(8))

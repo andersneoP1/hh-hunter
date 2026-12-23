@@ -58,7 +58,7 @@ def test_pages_and_run(window, app):
     assert w.page.events.rowCount() > 0
 
 
-def test_first_run_and_settings(window, app):
+def test_first_run_and_settings(window, app, monkeypatch):
     from hh_hunter.models import TEST, Resume, Template
     from hh_hunter.ui.login import Login
     from hh_hunter.ui.wizard import Wizard
@@ -84,8 +84,18 @@ def test_first_run_and_settings(window, app):
     app.processEvents()
     assert w.db.settings().theme == "Светлая"
     dialog = Login(w)
+    from hh_hunter.api.transport import Access
+
+    def missing_runtime(*args):
+        raise Access("Node.js unavailable")
+
+    monkeypatch.setattr("hh_hunter.ui.login.runtime_options", missing_runtime)
     dialog.start()
-    assert not dialog.server.isListening()
+    deadline = time.time() + 3
+    while window.worker and time.time() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert dialog.feedback.text() == "Node.js unavailable"
     dialog.close()
 
 
@@ -99,34 +109,26 @@ def test_restore(window):
     assert len(db.items(Profile)) == 3
 
 
-def test_login_callback(window, app, monkeypatch):
-    import socket
-
-    from PySide6.QtGui import QDesktopServices
+def test_website_login_process(window, app, monkeypatch, tmp_path):
+    import sys
 
     from hh_hunter.ui.login import Login
 
-    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: True)
-    with socket.socket() as test_socket:
-        test_socket.bind(("127.0.0.1", 0))
-        port = test_socket.getsockname()[1]
-    d = Login(window)
-    d.fields["contact"].setText("example@example.org")
-    d.fields["client_id"].setText("demo")
-    d.fields["secret"].setText("demo")
-    d.fields["redirect"].setText(f"http://127.0.0.1:{port}/callback")
-    d.agree.setChecked(True)
-    d.start()
-    assert d.server.isListening()
-    locations = []
-    monkeypatch.setattr(d, "finish", locations.append)
-    with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
-        sock.sendall(b"GET /callback?code=demo HTTP/1.1\r\nHost: localhost\r\n\r\n")
-        for _ in range(10):
-            app.processEvents()
-            time.sleep(0.01)
-    assert locations and locations[0].endswith("/callback?code=demo")
-    d.server.close()
-    d.app_only.setChecked(True)
-    assert d.fields["secret"].isHidden() and not d.fields["access"].isHidden()
-    d.close()
+    script = tmp_path / "login.py"
+    script.write_text('import json; print(json.dumps({"ok": True, "loggedIn": True}))')
+    monkeypatch.setattr(
+        "hh_hunter.ui.login.runtime_options",
+        lambda *a: {
+            "command": [sys.executable, str(script)],
+            "env": {"API_ANYTHING_LOCAL_ONLY": "1"},
+        },
+    )
+    dialog = Login(window)
+    dialog.start()
+    deadline = time.time() + 5
+    while not dialog.launch.isEnabled() and time.time() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert "сохранена" in dialog.feedback.text()
+    assert window.hh_status == "Сессия сайта"
+    dialog.close()

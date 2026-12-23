@@ -135,37 +135,48 @@ def test_pause_and_stop():
     assert exited.is_set()
 
 
-def test_authenticated_hh_read_only_pipeline(tmp_path):
+def test_api_anything_read_only_pipeline(tmp_path):
+    from api_anything import Result
+
     from hh_hunter.api.hh_client import HHClient
     from hh_hunter.models import LIVE, TEST
 
-    class Vault:
-        def read(self):
-            return {"contact": "unit@example.org", "access": "fake"}
-
     calls = []
 
-    def route(req):
-        calls.append((req.method, req.url.path))
-        data = {"id": "412", "name": "Dev", "employer": {"id": "10", "name": "Test"}}
-        if req.url.path == "/me":
-            return httpx.Response(200, json={"is_applicant": True})
-        if req.url.path == "/vacancies":
-            return httpx.Response(
-                200, json={"pages": 1, "items": [data, data, {**data, "id": "413", "name": "Skip"}]}
-            )
-        assert req.url.path == "/vacancies/412"
-        return httpx.Response(200, json={**data, "description": "QA"})
+    class Website:
+        def health(self):
+            return {"ok": True}
+
+        def operations(self, site):
+            return {"operations": [{"name": "searchVacancies"}, {"name": "getVacancy"}]}
+
+        def call(self, site, op, args, **kwargs):
+            if op == "buildInfo":
+                return Result({"ok": True, "data": "26.52.1.4"})
+            calls.append((site, op))
+            data = {"vacancyId": "412", "title": "Dev", "employer": "Test"}
+            if op == "searchVacancies":
+                return Result(
+                    {
+                        "ok": True,
+                        "data": [data, data, {**data, "vacancyId": "413", "title": "Skip"}],
+                    }
+                )
+            assert op == "getVacancy" and args["vacancyId"] == "412"
+            return Result({"ok": True, "data": [{**data, "description": "QA"}]})
+
+        def close(self):
+            pass
 
     def factory(vault, db, control, interval):
-        return HHClient(vault, db, control, httpx.MockTransport(route), 0)
+        return HHClient(None, db, control, 0, client=Website())
 
     db = Store(tmp_path / "db")
     db.save(db.settings().model_copy(update={"mode": TEST, "source": LIVE}))
     p = Profile(name="p", titles=["Dev"])
     db.save(p)
-    Pipeline(db, Vault(), Control(), hh_factory=factory, ai_factory=AI).run([p])
-    assert calls == [("GET", "/me"), ("GET", "/vacancies"), ("GET", "/vacancies/412")]
+    Pipeline(db, None, Control(), hh_factory=factory, ai_factory=AI).run([p])
+    assert calls == [("hh", "searchVacancies"), ("hh", "getVacancy")]
     assert db.overview(LIVE)["queued"] == 1 and not db.jobs(DEMO)
     with pytest.raises(ValueError):
         db.authorize_handoff(next(j["id"] for j in db.jobs(LIVE) if j["queued"]), True)

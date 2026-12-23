@@ -4,10 +4,9 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from PySide6 import QtWidgets as W
-from PySide6.QtCore import QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QProcess, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
 
-from ..api.vault import Vault
 from ..database import Store
 from ..models import LIVE, Profile, Resume, Settings, Template
 from ..services.pipeline import Pipeline, Progress, on_schedule
@@ -45,7 +44,6 @@ class Window(W.QMainWindow):
         self.root = root
         self.smoke = smoke
         self.db = Store(root / "data" / "hunter.sqlite")
-        self.vault = Vault(root / "data" / "auth.bin")
         self.s = self.db.settings()
         self.logfile = RotatingFileHandler(
             root / "logs" / "hunter.log", maxBytes=256 * 1024, backupCount=3, encoding="utf-8"
@@ -53,11 +51,12 @@ class Window(W.QMainWindow):
         self.logfile.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
         self.index = 0
         self.worker = None
+        self.login_process = None
         self.page = None
         self.paused = self.quitting = self.wipe = False
         self.latest = Progress("Готов к поиску")
         self.ai_status = "Не проверено"
-        self.hh_status = "Не проверено" if self.vault.path.exists() else "Нет входа"
+        self.hh_status = "API Anything · Не проверено"
         self.next_run = None
         self.last_refresh = 0
         self.resize(1190, 740)
@@ -288,6 +287,9 @@ class Window(W.QMainWindow):
         return QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     def idle(self):
+        if self.login_process and self.login_process.state() != QProcess.NotRunning:
+            self.note("Сначала завершите вход в окне API Anything.", True)
+            return False
         if self.worker:
             self.note("Дождитесь завершения операции или нажмите «Стоп».", True)
             return False
@@ -383,7 +385,7 @@ class Window(W.QMainWindow):
         self.next_run = None
 
         def search(control, emit):
-            return Pipeline(self.db, self.vault, control, emit).run(profiles, selection)
+            return Pipeline(self.db, None, control, emit).run(profiles, selection)
 
         def done(summary):
             self.note(summary)
@@ -426,6 +428,10 @@ class Window(W.QMainWindow):
             self.start([p for p in self.db.items(Profile) if p.id in self.again])
 
     def closeEvent(self, e):
+        if self.login_process and self.login_process.state() != QProcess.NotRunning:
+            self.note("Завершите вход и закройте окно браузера API Anything.", True)
+            e.ignore()
+            return
         if self.worker:
             self.quitting = True
             self.stop()

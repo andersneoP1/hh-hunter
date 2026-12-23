@@ -15,7 +15,7 @@ from .widgets import ask, box, btn, combo, label, row
 
 def run_hh(win, title, method, done, fail=None):
     def task(control, emit):
-        client = HHClient(win.vault, win.db, control, interval=win.s.interval)
+        client = HHClient(None, win.db, control, interval=win.s.interval)
         try:
             return getattr(client, method)()
         finally:

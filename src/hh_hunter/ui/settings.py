@@ -1,3 +1,4 @@
+import shutil
 import sqlite3
 from pathlib import Path
 
@@ -59,7 +60,7 @@ class Options(W.QWidget):
         mode.setMaximumWidth(360)
         f.form.addRow(
             label(
-                "В полуавтоматическом режиме подтвердите переход, вставьте письмо и отправьте отклик на HH.ru вручную. Автоотправка недоступна.",
+                "В полуавтоматическом режиме подтвердите каждый отклик в карточке. Для отправки через API Anything нужны вход и резюме с HH.ru.",
                 "muted",
                 True,
             )
@@ -69,7 +70,7 @@ class Options(W.QWidget):
         f.form.addRow("Настройка", row(btn("Открыть мастер", win.wizard), None))
         f.tab(
             "Аккаунт HH.ru",
-            "Вход и загрузка — по вашей команде. Права доступа определяет HH.ru.",
+            "Для поиска через API Anything нужен Node.js 22.13+. Среда установится при первом подключении.",
         )
         f.form.addRow(
             "Подключение",
@@ -85,17 +86,17 @@ class Options(W.QWidget):
                 btn("Загрузить справочники", self.refs), btn("Сверить историю", self.history), None
             ),
         )
-        f.form.addRow("", row(btn("Удалить локальные ключи", self.logout, "danger"), None))
+        f.form.addRow("", row(btn("Отключить источник HH.ru", self.logout, "danger"), None))
         f.form.addRow(
             label(
-                "Сверка обновляет статусы найденных вакансий. При ограниченном доступе проверьте историю на HH.ru.",
+                "Резюме, история и отклики используют сессию сайта. При неизвестном результате повторная отправка заблокирована до сверки.",
                 "muted",
                 True,
             )
         )
         f.tab(
             "Лимиты и расписание",
-            "Учитываются переходы из очереди, в том числе с неизвестным результатом. На сайте лимиты приложения не действуют.",
+            "Учитываются отправки из очереди, в том числе с неизвестным результатом. На сайте лимиты приложения не действуют.",
         )
         for k, t in [
             ("run_limit", "За запуск"),
@@ -133,7 +134,7 @@ class Options(W.QWidget):
         f.form.addRow(row(btn("Разблокировать выбранное", self.unblock), None))
         f.tab(
             "Данные",
-            "База, файлы экспорта и копии хранятся локально без шифрования. Секреты OAuth защищены DPAPI и в копию базы не входят.",
+            "База, экспорт и копии хранятся локально. Сессия сайта хранится отдельно в data/api-anything и в резервную копию базы не входит.",
         )
         f.form.addRow("Файлы", row(btn("Папка приложения", lambda: win.open(win.root)), None))
         f.form.addRow(
@@ -168,9 +169,6 @@ class Options(W.QWidget):
         if s.start_hour == s.end_hour:
             self.form.fail("Задайте разные часы начала и окончания")
             return
-        if s.mode == SEMI and not self.win.vault.path.exists():
-            self.form.fail("Для переходов к отклику подключите HH.ru")
-            return
         self.win.next_run = None
         self.win.latest = Progress("Готов к поиску")
         self.win.save_settings(**self.form.values())
@@ -186,11 +184,7 @@ class Options(W.QWidget):
             self.win,
             "Проверка HH.ru",
             "check_search",
-            lambda user: self.win.note(
-                "Доступ соискателя"
-                if user.get("is_applicant")
-                else "Доступ приложения · только поиск"
-            ),
+            lambda user: self.win.note("API Anything · Локальный сервер подключён · " + user["version"]),
         )
 
     def refs(self):
@@ -216,9 +210,8 @@ class Options(W.QWidget):
     def logout(self):
         if self.win.idle() and ask(
             self,
-            "Удалить ключи с этого компьютера? Это не отзывает доступ на сайте. Поиск HH.ru остановится.",
+            "Отключить источник HH.ru? Сессия сайта останется в API Anything. Поиск остановится.",
         ):
-            self.win.vault.clear()
             self.win.next_run = None
             self.win.hh_status = "Нет входа"
             self.win.save_settings(mode=TEST, source=DEMO)
@@ -264,11 +257,16 @@ class Options(W.QWidget):
         ):
             return
         self.win.logfile.close()
-        self.win.vault.clear()
         root = self.win.root.resolve()
         try:
+            target = root / "data" / "api-anything"
+            if target.exists():
+                if target.is_symlink() or target.resolve() != root / "data" / "api-anything":
+                    raise OSError("Unexpected session directory")
+                shutil.rmtree(target)
             for folder, pattern in (
                 ("data", "hunter.sqlite*"),
+                ("data", "auth.bin*"),
                 ("logs", "hunter.log*"),
                 ("backups", "HHHunter-*.sqlite"),
             ):

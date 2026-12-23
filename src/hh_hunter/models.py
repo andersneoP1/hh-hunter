@@ -133,7 +133,7 @@ class Profile(Named):
     black: Words = []
     agencies: bool = False
     days: int = Field(0, ge=0, le=3650)
-    sort: Literal["По свежести", "По зарплате", "По соответствию"] = "По свежести"
+    sort: Literal["Как на сайте", "По свежести", "По зарплате", "По соответствию"] = "По свежести"
     tests: bool = False
     seen: bool = False
     processed: bool = True

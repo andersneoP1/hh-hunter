@@ -61,6 +61,7 @@ def licenses():
         "typing-extensions",
         "typing-inspection",
         "httpx",
+        "api-anything",
         "httpcore",
         "h11",
         "anyio",
@@ -72,7 +73,6 @@ def licenses():
         "pypdf",
         "python-docx",
         "lxml",
-        "pywin32",
         "pyinstaller",
     ):
         dist = meta.distribution(name)

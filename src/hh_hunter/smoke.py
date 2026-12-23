@@ -1,7 +1,5 @@
 """Offline integration check executed inside the actual executable."""
 
-import sys
-
 from .api.transport import Control
 from .models import DEMO, MANUAL, TEST
 from .services.pipeline import Pipeline
@@ -43,8 +41,3 @@ def verify(window, app):
     export(output / "test.xlsx", rows)
     if load_workbook(output / "test.xlsx").active.max_row != 9:
         raise RuntimeError("Report failed")
-    if sys.platform == "win32":
-        window.vault.write({"test": True})
-        if window.vault.read() != {"test": True}:
-            raise RuntimeError("DPAPI unavailable")
-        window.vault.clear()

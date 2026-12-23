@@ -17,7 +17,7 @@ from .library import Library, ModelPage
 from .reports import Events, Statistics
 from .settings import Options
 from .style import DARK, LIGHT, icon, sheet
-from .widgets import Worker, box, btn, combo, glyph, label, line, row, scroll, short
+from .widgets import Worker, box, btn, combo, disclosure, glyph, label, line, row, scroll, short
 from .wizard import Wizard
 
 PAGES = [
@@ -99,22 +99,29 @@ class Window(W.QMainWindow):
         sl.addSpacing(6)
         self.nav = []
         navbody = W.QWidget()
-        nl = box(navbody, space=1)
+        self.nav_layout = nl = box(navbody, space=3)
+        self.more_body = W.QWidget()
+        extra = box(self.more_body, space=1)
+        self.more = disclosure("Ещё", self.more_body)
+        self.more.setAccessibleName("Ещё")
+        self.more.setToolTip("Резюме, письма, локальный ИИ, статистика и журнал")
         for i, (name, _sym) in enumerate(PAGES):
+            group = extra if i in (5, 6, 7, 9, 10) else nl
             if i in (0, 5, 8):
                 if i:
-                    nl.addSpacing(12)
-                group = label({0: "   Поиск", 5: "   Материалы", 8: "   Обзор"}[i], "sub")
-                nl.addWidget(group)
-                self.extended.append(group)
-                nl.addSpacing(3)
+                    group.addSpacing(3)
+                group.addWidget(line())
+                group.addSpacing(3)
             button = btn("  " + ("Письма" if i == 6 else name), lambda i=i: self.go(i), "nav")
             button.setIconSize(QSize(17, 17))
             button.setToolTip(name)
             button.setAccessibleName(name)
             button.setCheckable(True)
             self.nav.append(button)
-            nl.addWidget(button)
+            group.addWidget(button)
+        nl.addSpacing(4)
+        nl.addWidget(self.more)
+        nl.addWidget(self.more_body)
         nl.addStretch()
         self.nav_scroll = scroll(navbody)
         self.nav_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -177,6 +184,9 @@ class Window(W.QMainWindow):
         for i, b in enumerate(self.nav):
             b.setFixedHeight(32 if expanded else 24)
             b.setText("  " + ("Письма" if i == 6 else PAGES[i][0]) if expanded else "")
+        self.nav_layout.setSpacing(3 if expanded else 1)
+        self.more.setFixedHeight(36 if expanded else 26)
+        self.more.setText("  Ещё" if expanded else "")
         self.model_label.setVisible(self.width() >= 1160)
         self.active_label.setVisible(self.width() >= 1060)
         self.state.setVisible(self.width() >= 1210)
@@ -215,6 +225,8 @@ class Window(W.QMainWindow):
     def go(self, index):
         self.index = index
         name = PAGES[index][0]
+        if self.more_body.isAncestorOf(self.nav[index]):
+            self.more.setChecked(True)
         self.state.setMaximumWidth(0 if index == 0 else 160)
         self.title.setText("Письма" if index == 6 and self.width() < 1150 else name)
         for i, b in enumerate(self.nav):

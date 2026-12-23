@@ -5,7 +5,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
 
 from ..models import DEMO, LOCAL
-from .widgets import box, btn, card, glyph, label, line, row, short
+from .widgets import box, btn, card, label, line, row, short
 
 
 class Radar(W.QFrame):
@@ -60,56 +60,51 @@ class Home(W.QWidget):
     def __init__(self, win):
         super().__init__()
         self.win = win
-        c = win.c
         layout = box(self, space=16)
-        banner = Radar(c)
-        b = box(banner, margin=22, space=6)
-        self.mode = label("", "accent")
+        banner, b = card(18, 10)
+        self.mode = label("", "muted")
         self.state = label("Готов к поиску", "brand")
-        self.status = label("", "muted")
-        self.status.setMinimumHeight(23)
-        b.addWidget(self.mode)
-        b.addWidget(self.state)
+        self.status = label("", "muted", True)
+        b.addLayout(row(self.state, None, self.mode))
         b.addWidget(self.status)
-        b.addStretch()
         self.bar = W.QProgressBar()
         self.bar.setTextVisible(False)
-        self.bar.setMaximumWidth(440)
         self.progress = label("0 / 0", "muted")
-        b.addLayout(row(self.bar, self.progress, None))
+        b.addLayout(row(self.bar, self.progress))
         layout.addWidget(banner)
         self.values = []
         metrics = row(space=12)
-        for name, sym, shade in [
+        for name, _sym, _shade in [
             ("Найдено", "search", "blue"),
             ("Оценено ИИ", "ai", "blue"),
             ("Подходят", "check", "accent"),
             ("В очереди", "queue", "accent"),
         ]:
-            w, m = card(16, 6)
-            m.addLayout(row(label(name, "muted"), None, glyph(sym, c[shade], 18)))
+            m = box(space=2)
+            m.addWidget(label(name, "muted"))
             number = label(0, "metric")
             self.values.append(number)
             m.addWidget(number)
-            metrics.addWidget(w, 1)
-        layout.addLayout(metrics)
+            metrics.addLayout(m, 1)
+        b.addLayout(metrics)
+        b.addWidget(line())
         self.extra = label("", "muted")
-        layout.addWidget(self.extra)
-        bottom = row(space=14)
-        w, m = card(18, 9)
+        b.addWidget(self.extra)
+        bottom = row(space=34)
+        m = box(space=10)
         m.addLayout(
             row(
-                label("Последние действия", "head"),
+                label("Последние события", "head"),
                 None,
-                btn("Журнал", lambda: win.go(10), "link", "arrow"),
+                btn("Журнал", lambda: win.go(10), "link"),
             )
         )
         m.addWidget(line())
-        self.feed = box(space=12)
+        self.feed = box(space=10)
         m.addLayout(self.feed)
         m.addStretch()
-        bottom.addWidget(w, 5)
-        w, m = card(18, 9)
+        bottom.addLayout(m, 5)
+        m = box(space=10)
         m.addLayout(
             row(label("Условия поиска", "head"), None, btn("Изменить", lambda: win.go(3), "link"))
         )
@@ -129,24 +124,20 @@ class Home(W.QWidget):
         else:
             m.addWidget(label("Создайте первый профиль", "muted"))
         m.addStretch()
-        bottom.addWidget(w, 4)
-        layout.addLayout(bottom, 1)
+        bottom.insertLayout(0, m, 4)
+        layout.addLayout(bottom)
+        layout.addStretch()
         self.refresh()
 
     def refresh(self):
         win = self.win
         s = win.s
-        self.mode.setText(
-            ("ДЕМО-ДАННЫЕ" if s.source == DEMO else s.source.upper())
-            + "    /    "
-            + s.mode.upper()
-            + " РЕЖИМ"
-        )
+        self.mode.setText(("Демо" if s.source == DEMO else s.source) + "  ·  " + s.mode + " режим")
         stats = win.db.overview(s.source)
         for w, name in zip(self.values, ("total", "assessments", "fits", "queued"), strict=True):
             w.setText(str(stats[name]))
         self.extra.setText(
-            "Пропущено  {skipped}        •        Подготовлено  {prepared}        •        Отправлено  {sent}        •        Ошибки  {errors}".format(
+            "Пропущено  {skipped}      ·      Подготовлено  {prepared}      ·      Отправлено  {sent}      ·      Ошибки  {errors}".format(
                 **stats
             )
         )
@@ -161,7 +152,7 @@ class Home(W.QWidget):
             h.addWidget(item, 1)
             self.feed.addWidget(w)
         if not self.feed.count():
-            self.feed.addWidget(label("События появятся после первого запуска.", "muted", True))
+            self.feed.addWidget(label("Пока нет событий", "muted", True))
         self.update_status()
 
     def update_status(self):
@@ -169,11 +160,11 @@ class Home(W.QWidget):
         info = win.latest
         short(self.state, "Пауза" if win.paused else info.stage, 480)
         hint = (
-            "Попробуйте поиск на восьми вымышленных вакансиях."
+            "Поиск по 8 вымышленным вакансиям."
             if win.s.source == DEMO
-            else "Добавьте вакансию через «Вставить текст» в поиске."
+            else "Добавьте текст в разделе «Вакансии»."
             if win.s.source == LOCAL
-            else "Нажмите «Запустить», чтобы проверить подключения."
+            else "При запуске проверим подключения."
         )
         short(self.status, info.info or hint, 505)
         self.progress.setText(f"{info.done} / {info.total}")

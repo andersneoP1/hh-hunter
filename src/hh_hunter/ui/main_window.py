@@ -120,7 +120,7 @@ class Window(W.QMainWindow):
         self.side_mode = label("", "accent")
         sl.addWidget(self.side_mode)
         self.extended.append(self.side_mode)
-        self.model_label = label("", "muted")
+        self.model_label = label("HH Hunter  ·  0.1.0", "muted")
         sl.addWidget(self.model_label)
         layout.addWidget(side)
         right = box(space=0)
@@ -167,7 +167,7 @@ class Window(W.QMainWindow):
 
     def resize_controls(self):
         expanded = self.width() >= 1080
-        self.side.setFixedWidth(184 if expanded else 64)
+        self.side.setFixedWidth(184 if expanded else 74)
         for w in self.extended:
             w.setVisible(expanded)
         for i, b in enumerate(self.nav):
@@ -210,6 +210,7 @@ class Window(W.QMainWindow):
     def go(self, index):
         self.index = index
         name = PAGES[index][0]
+        self.state.setMaximumWidth(0 if index == 0 else 160)
         self.title.setText("Письма" if index == 6 and self.width() < 1150 else name)
         for i, b in enumerate(self.nav):
             b.setChecked(i == index)
@@ -251,7 +252,8 @@ class Window(W.QMainWindow):
                 "font-size:12px;color:" + self.c["accent" if status == "Подключено" else "muted"]
             )
         self.side_mode.setText(f"{self.s.source}  ·  {self.s.mode}")
-        short(self.model_label, self.s.model, 152)
+        self.ai.setToolTip(self.s.model)
+        self.model_label.setToolTip(self.s.model)
         busy = self.worker is not None
         short(self.state, "Пауза" if self.paused else self.latest.stage, 142)
         self.active.setEnabled(not busy)

@@ -28,31 +28,29 @@ class Login(W.QDialog):
         super().__init__(win)
         self.win = win
         self.setWindowTitle("Подключить HH.ru")
-        self.resize(690, 560)
-        layout = box(self, margin=22, space=14)
-        layout.addWidget(label("Вход соискателя через браузер", "brand"))
+        self.resize(630, min(452, win.height() - 12))
+        layout = box(self, margin=16, space=7)
+        heading = row(label("Вход на HH.ru", "brand"), None)
+        layout.addLayout(heading)
         layout.addWidget(
             label(
-                "Зарегистрируйте личное приложение на dev.hh.ru. Укажите точный Redirect URI из регистрации. Пароль от аккаунта вводится только на сайте HH.ru. Ключи шифруются Windows DPAPI.",
+                "Укажите данные приложения с dev.hh.ru и точный Redirect URI. Вводите пароль только на HH.ru. Ключи защищены Windows DPAPI.",
                 "muted",
                 True,
             )
         )
-        layout.addLayout(
-            row(
-                btn(
-                    "Регистрация приложения",
-                    lambda: QDesktopServices.openUrl(QUrl("https://dev.hh.ru/admin")),
-                    "link",
-                    "open",
-                ),
-                None,
+        heading.addWidget(
+            btn(
+                "Регистрация приложения",
+                lambda: QDesktopServices.openUrl(QUrl("https://dev.hh.ru/admin")),
+                "link",
+                "open",
             )
         )
-        self.app_only = W.QCheckBox("Только поиск по готовому токену приложения из dev.hh.ru")
+        self.app_only = W.QCheckBox("Только поиск по токену приложения")
         layout.addWidget(self.app_only)
         form = W.QFormLayout()
-        form.setSpacing(10)
+        form.setSpacing(7)
         layout.addLayout(form)
         self.fields = {}
         for key, title in [
@@ -71,16 +69,19 @@ class Login(W.QDialog):
                 w.setEchoMode(W.QLineEdit.Password)
             self.fields[key] = w
             form.addRow(title, w)
-        layout.addWidget(
+        agreement = row()
+        agreement.addWidget(
             btn(
-                "Соглашение об оказании услуг по содействию в трудоустройстве (оферта)",
+                "Оферта HH.ru",
                 lambda: QDesktopServices.openUrl(QUrl("https://hh.ru/account/agreement")),
                 "link",
                 "open",
             )
         )
         self.agree = W.QCheckBox("Я ознакомился с соглашением и принимаю его условия")
-        layout.addWidget(self.agree)
+        agreement.insertWidget(0, self.agree)
+        agreement.insertStretch(1)
+        layout.addLayout(agreement)
         self.launch = btn("Войти в браузере", self.start, "primary", "open")
         layout.addWidget(self.launch)
         self.feedback = label(
@@ -89,10 +90,11 @@ class Login(W.QDialog):
         layout.addWidget(self.feedback)
         self.location = W.QLineEdit()
         self.location.setEchoMode(W.QLineEdit.Password)
-        self.location.setPlaceholderText("Запасной способ — вставьте полный адрес после входа")
+        self.location.setPlaceholderText("При необходимости вставьте полный адрес после входа")
         self.submit = btn("Завершить", lambda: self.finish(self.location.text().strip()))
         self.submit.setEnabled(False)
         layout.addLayout(row(self.location, self.submit))
+        layout.addStretch()
         self.server = QTcpServer(self)
         self.server.newConnection.connect(self.incoming)
         self.finished.connect(lambda _: self.server.close())

@@ -13,11 +13,11 @@ class Wizard(W.QDialog):
     def __init__(self, win):
         super().__init__(win)
         self.win = win
-        self.setWindowTitle("HH Hunter · Первоначальная настройка")
-        self.resize(690, 500)
-        layout = box(self, margin=28, space=18)
+        self.setWindowTitle("HH Hunter · Настройка")
+        self.resize(610, min(410, win.height() - 15))
+        layout = box(self, margin=20, space=12)
         self.step = label("", "accent")
-        layout.addLayout(row(glyph("logo", "", 35), label("HH Hunter", "brand"), None, self.step))
+        layout.addLayout(row(glyph("logo", "", 27), label("HH Hunter", "brand"), None, self.step))
         self.bar = W.QProgressBar()
         self.bar.setTextVisible(False)
         self.bar.setMaximum(9)
@@ -28,7 +28,7 @@ class Wizard(W.QDialog):
         layout.addWidget(self.message)
         self.back = btn("Назад", lambda: self.change(-1))
         self.forward = btn("Далее", lambda: self.change(1), "primary")
-        self.skip = btn("Завершить позже", self.reject, "link")
+        self.skip = btn("Настроить позже", self.reject, "link")
         layout.addLayout(row(self.skip, None, self.back, self.forward))
         self.models = combo([win.s.model], win.s.model, True)
         self.models.setMinimumWidth(270)
@@ -37,15 +37,15 @@ class Wizard(W.QDialog):
         p = win.profile()
         self.name = W.QLineEdit(p.name if p else "Первый поиск")
         self.query = W.QLineEdit("; ".join(p.queries) if p else "")
-        self.query.setPlaceholderText("Запросы через «;» или оставьте поле пустым")
+        self.query.setPlaceholderText("Запросы через «;» (необязательно)")
         self.source = combo([DEMO, LIVE, LOCAL], win.s.source)
         self.mode = combo([TEST, SEMI], TEST)
         self.text = W.QPlainTextEdit()
-        self.text.setPlaceholderText("Или вставьте текст. Он сохранится в новом локальном резюме.")
+        self.text.setPlaceholderText("Вставленный текст сохранится как новое локальное резюме.")
         self.text.setMaximumHeight(105)
         self.add(
-            "Умный поиск работы с локальным ИИ",
-            "Настройте поиск и соберите очередь откликов. Для знакомства достаточно демо-данных. Любой шаг можно пропустить кнопкой «Далее». Мастер доступен в настройках.",
+            "Настройка поиска",
+            "Начните с демо. Нажмите «Далее», чтобы пропустить шаг. К мастеру можно вернуться в настройках.",
             label(
                 "Ваши резюме и письма остаются на этом компьютере.\nРеальная отправка выполняется вами на сайте HH.ru.",
                 "accent",
@@ -54,24 +54,24 @@ class Wizard(W.QDialog):
         )
         self.add(
             "Проверка Ollama",
-            "Запустите Ollama на этом компьютере. Модели автоматически не скачиваются.",
+            "Запустите Ollama. Модели не скачиваются автоматически.",
             label(win.s.url, "accent"),
             btn("Найти локальные модели", self.tags),
         )
         self.add(
             "Локальная модель",
-            "Выберите одну из найденных моделей. Если Ollama нет, поиск оставит вакансии для ручной проверки.",
+            "Выберите модель. Без Ollama вакансии останутся для ручной проверки.",
             self.models,
             btn("Обновить список", self.tags),
         )
         self.add(
             "Проверка ответа",
-            "Пробный запрос не содержит персональных данных. Первая загрузка модели в память может занять время.",
+            "В запросе нет личных данных. При первом запуске модель может загружаться дольше.",
             btn("Проверить модель", self.probe),
         )
         self.add(
             "Подключение HH.ru",
-            "Для поиска по реальным вакансиям потребуется зарегистрированное приложение и вход соискателя через системный браузер. Для демо этот шаг не нужен.",
+            "Для HH.ru зарегистрируйте приложение и войдите в браузере. В демо этот шаг можно пропустить.",
             btn("Подключить HH.ru", self.login),
         )
         self.add(
@@ -83,19 +83,19 @@ class Wizard(W.QDialog):
         )
         self.add(
             "Профиль поиска",
-            "Задайте название и поисковые слова для активного профиля. Условия и порог оценки можно уточнить в разделе «Умные фильтры».",
+            "Введите название профиля и запросы. Остальные условия — в разделе «Фильтры».",
             self.name,
             self.query,
         )
         self.add(
             "Источник и режим",
-            "Для первого запуска рекомендуем демо и тестовый режим. В полуавтоматическом режиме приложение подготовит письмо, а вы отправите его на сайте.",
+            "Начните с демо в тестовом режиме. В полуавтоматическом режиме вы сами отправляете готовое письмо на HH.ru.",
             self.source,
             self.mode,
         )
         self.add(
-            "Всё готово для поиска",
-            "Сохраните параметры и нажмите «Запустить». Результаты появятся в разделе «Поиск вакансий». Для проверки писем откройте «Очередь откликов».",
+            "Параметры выбраны",
+            "Сохраните параметры и нажмите «Запустить поиск». Результаты — в разделе «Вакансии», письма — в «Очереди».",
             label(
                 "Оценка ИИ приблизительна. Всегда проверяйте письмо и условия вакансии.",
                 "muted",
@@ -106,9 +106,9 @@ class Wizard(W.QDialog):
 
     def add(self, title, tip, *widgets):
         page = W.QWidget()
-        body = box(page, space=14)
+        body = box(page, space=10)
         body.addWidget(label(title, "title", True))
-        body.addWidget(label(tip, "", True))
+        body.addWidget(label(tip, "muted", True))
         for w in widgets:
             if isinstance(w, W.QLayout):
                 body.addLayout(w)

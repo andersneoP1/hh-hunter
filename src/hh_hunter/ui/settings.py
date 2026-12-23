@@ -49,41 +49,53 @@ class Options(W.QWidget):
         f = self.form = Form(win.s, win)
         layout.addWidget(f)
         f.tab(
-            "Приложение",
-            "Демо использует вымышленные вакансии. Для собственных вакансий без API выберите «Из текста». HH.ru требует подключения. В тестовом режиме отклики не отправляются.",
+            "Основные",
+            "Демо — вымышленные вакансии, «Из текста» — ваши. В тестовом режиме отправка отключена.",
         )
-        f.add("source", "Источник вакансий")
+        f.add("source", "Источник вакансий").setMaximumWidth(360)
         mode = f.add("mode", "Режим")
         mode.addItem("Автоматический · недоступен")
         mode.model().item(2).setEnabled(False)
+        mode.setMaximumWidth(360)
         f.form.addRow(
             label(
-                "В полуавтоматическом режиме вы подтверждаете переход, вставляете письмо и отправляете отклик на сайте. Публичный API не подтверждает доступ к автоматической отправке для этого клиента.",
+                "В полуавтоматическом режиме подтвердите переход, вставьте письмо и отправьте отклик на HH.ru вручную. Автоотправка недоступна.",
                 "muted",
                 True,
             )
         )
-        f.add("theme", "Тема")
-        f.form.addRow("", btn("Мастер настройки", win.wizard))
+        f.form.addRow(label("Интерфейс", "head"))
+        f.add("theme", "Тема").setMaximumWidth(360)
+        f.form.addRow("Настройка", row(btn("Открыть мастер", win.wizard), None))
         f.tab(
-            "HH.ru",
-            "Независимый клиент. Вход и загрузка данных выполняются по вашей команде. Доступ определяет HH.ru.",
+            "Аккаунт HH.ru",
+            "Вход и загрузка — по вашей команде. Права доступа определяет HH.ru.",
         )
-        f.form.addRow("Учётная запись", btn("Войти через браузер", self.login, "primary", "open"))
-        f.form.addRow("", btn("Проверить подключение", self.me))
-        f.form.addRow("", btn("Загрузить справочники", self.refs))
-        f.form.addRow("", btn("Сверить историю откликов", self.history))
-        f.form.addRow("", btn("Удалить локальные ключи", self.logout, "danger"))
+        f.form.addRow(
+            "Подключение",
+            row(
+                btn("Войти в браузере", self.login, "primary", "open"),
+                btn("Проверить доступ", self.me),
+                None,
+            ),
+        )
+        f.form.addRow(
+            "Данные HH.ru",
+            row(
+                btn("Загрузить справочники", self.refs), btn("Сверить историю", self.history), None
+            ),
+        )
+        f.form.addRow("", row(btn("Удалить локальные ключи", self.logout, "danger"), None))
         f.form.addRow(
             label(
-                "Сверка обновляет статусы уже найденных вакансий по доступным данным соискателя. Если права ограничены, проверьте историю на самом сайте.",
+                "Сверка обновляет статусы найденных вакансий. При ограниченном доступе проверьте историю на HH.ru.",
                 "muted",
                 True,
             )
         )
         f.tab(
-            "Лимиты",
-            "Лимиты действуют на переходы из очереди, включая отклики с неизвестным результатом. Они не ограничивают ваши действия на сайте.",
+            "Лимиты и расписание",
+            "Учитываются переходы из очереди, в том числе с неизвестным результатом. На сайте лимиты приложения не действуют.",
         )
         for k, t in [
             ("run_limit", "За запуск"),
@@ -94,17 +106,17 @@ class Options(W.QWidget):
             ("end_hour", "Окончание, час"),
             ("max_errors", "Ошибок подряд до остановки"),
         ]:
-            f.add(k, t)
+            f.add(k, t).setMaximumWidth(240)
         f.form.addRow(
             label(
-                "Повторы поиска на HH.ru начинаются после первого запуска и действуют до «Стоп» или выхода. Время местное. Настройки одного работодателя и профиля находятся в профиле.",
+                "Повторы на HH.ru действуют с первого запуска до «Стоп» или выхода. Время местное. Лимиты профиля и работодателей — в фильтрах.",
                 "muted",
                 True,
             )
         )
         f.tab(
             "Исключения",
-            "Список относится к текущему источнику. После разблокировки повторите анализ карточки.",
+            "Для текущего источника. После разблокировки повторите анализ.",
         )
         blocked = win.db.blocked(win.s.source)
         names = {}
@@ -118,24 +130,32 @@ class Options(W.QWidget):
             w.setData(Qt.UserRole, (kind, code))
             self.list.addItem(w)
         f.form.addRow(self.list)
-        f.form.addRow(btn("Разблокировать выбранное", self.unblock))
+        f.form.addRow(row(btn("Разблокировать выбранное", self.unblock), None))
         f.tab(
             "Данные",
             "База, файлы экспорта и копии хранятся локально без шифрования. Секреты OAuth защищены DPAPI и в копию базы не входят.",
         )
-        f.form.addRow(btn("Открыть папку приложения", lambda: win.open(win.root)))
-        f.form.addRow(btn("Сделать резервную копию", self.backup))
-        f.form.addRow(btn("Восстановить из копии", self.restore))
-        f.form.addRow(btn("Удалить локальные данные", self.wipe, "danger"))
+        f.form.addRow("Файлы", row(btn("Папка приложения", lambda: win.open(win.root)), None))
         f.form.addRow(
-            btn(
-                "Релизы на GitHub",
-                lambda: QDesktopServices.openUrl(
-                    QUrl("https://github.com/andersneoP1/hh-hunter/releases")
+            "Резервная копия",
+            row(
+                btn("Создать копию", self.backup), btn("Восстановить из копии", self.restore), None
+            ),
+        )
+        f.form.addRow("Очистка", row(btn("Удалить локальные данные", self.wipe, "danger"), None))
+        f.form.addRow(
+            "Версии",
+            row(
+                btn(
+                    "Релизы на GitHub",
+                    lambda: QDesktopServices.openUrl(
+                        QUrl("https://github.com/andersneoP1/hh-hunter/releases")
+                    ),
+                    "link",
+                    "open",
                 ),
-                "link",
-                "open",
-            )
+                None,
+            ),
         )
         layout.addLayout(row(btn("Сохранить настройки", self.save, "primary"), None))
 

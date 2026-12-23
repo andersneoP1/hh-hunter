@@ -83,7 +83,7 @@ class Library(W.QWidget):
         self.output = []
         layout = box(self)
         self.pick = combo()
-        self.pick.setMinimumWidth(210)
+        self.pick.setMinimumWidth(270)
         layout.addLayout(
             row(
                 self.pick,
@@ -129,15 +129,15 @@ class Library(W.QWidget):
         f = self.form = Form(item, self.win)
         self.holder.addWidget(f)
         if self.model == Resume:
-            tip = "Изменения хранятся только на компьютере. Обновление с HH.ru заменит импортированные поля."
+            tip = "Изменения локальные. Обновление с HH.ru заменит импортированные поля."
             f.tab("Резюме", tip)
             f.form.addRow("Статус", label(item.status, "accent"))
             f.add("name", "Название")
-            f.add("text", "Текст резюме", multi=190)
-            f.add("context", "Контекст для ИИ", multi=85)
+            f.add("text", "Текст резюме", multi=145)
+            f.add("context", "Контекст для ИИ", multi=65)
             f.tab(
                 "Для письма",
-                "Укажите только подтверждённые факты. Поля используются в шаблонах и при анализе.",
+                "Только проверенные факты для шаблонов и анализа.",
             )
             f.add("candidate", "Имя")
             f.add("role", "Желаемая должность")
@@ -146,7 +146,7 @@ class Library(W.QWidget):
         elif self.model == Template:
             f.tab(
                 "Шаблон",
-                "Переменные в фигурных скобках — {vacancy}, {company}, {name}, {skills}, {experience}, {role}. Для режима ИИ заполните параметры на соседней вкладке.",
+                "Переменные — {vacancy}, {company}, {name}, {skills}, {experience}, {role}. Настройки ИИ — в «Генерации».",
             )
             f.add("name", "Название")
             f.add("mode", "Режим")
@@ -155,7 +155,7 @@ class Library(W.QWidget):
             f.form.addRow("", label('Пример  {"city":"Казань"}  →  {city}', "muted"))
             f.tab(
                 "Генерация",
-                "Разделяйте списки фраз знаком «;». Проверка фраз применяется также к готовым шаблонам.",
+                "Разделяйте фразы знаком «;». Проверка действует и для готовых шаблонов.",
             )
             for k, t in [
                 ("length", "Желаемый объём, знаков"),
@@ -170,7 +170,7 @@ class Library(W.QWidget):
         else:
             f.tab(
                 "Инструкция",
-                "Оценка модели приблизительна. Жёсткие фильтры имеют приоритет. Назначьте набор в профиле поиска.",
+                "Оценка ИИ приблизительна. Фильтры важнее. Выберите инструкцию в профиле.",
             )
             f.add("name", "Название")
             f.add("text", "Инструкция", multi=240)
@@ -266,7 +266,7 @@ class Library(W.QWidget):
             self.output = self.output[-5:]
             d = W.QDialog(self)
             d.setWindowTitle("Предпросмотр · сравнение последних проверок")
-            d.resize(780, 530)
+            d.resize(740, min(490, self.win.height() - 24))
             layout = box(d, margin=16)
             tabs = W.QTabWidget()
             for name, out in self.output:
@@ -287,23 +287,31 @@ class ModelPage(W.QWidget):
         self.tabs = W.QTabWidget()
         layout.addWidget(self.tabs)
         model = W.QWidget()
-        b = box(model, margin=8)
+        b = box(model, margin=6, space=7)
         f = self.form = Form(win.s, win)
         b.addWidget(f)
-        f.tab(
+        connection = f.tab(
             "Подключение",
-            "Выберите установленную локальную модель. Данные не должны покидать этот компьютер. Облачные модели отключены.",
+            "Выберите модель на этом компьютере. Облачные модели отключены.",
         )
-        f.add("url", "Адрес Ollama")
+        address = f.add("url", "Адрес Ollama")
         self.models = f.add("model", "Модель", [win.s.model], choose=True)
-        f.form.addRow("", btn("Обновить список", self.tags))
-        f.add("timeout", "Таймаут, с")
-        f.add("fallback", "Без Ollama оставлять на ручную проверку")
+        model_row = connection.takeRow(self.models)
+        self.models.setMinimumWidth(310)
+        connection.addRow(
+            model_row.labelItem.widget(), row(self.models, btn("Обновить список", self.tags), None)
+        )
+        timeout = f.add("timeout", "Таймаут, с")
+        f.add("fallback", "Ручная проверка без Ollama")
         f.add("cache", "Повторно использовать результаты оценки")
-        f.tab(
-            "Параметры",
+        advanced = f.tab(
+            "Дополнительно",
             "Для 8 ГБ видеопамяти начните с одной вакансии и контекста 4096. При ошибках выключите рассуждения.",
         )
+        for editor in (address, timeout):
+            field = connection.takeRow(editor)
+            editor.setMaximumWidth(400)
+            advanced.addRow(field.labelItem.widget(), editor)
         for k, t in [
             ("temperature", "Температура"),
             ("context", "Окно контекста"),
@@ -313,7 +321,7 @@ class ModelPage(W.QWidget):
             ("keep_alive", "Удержание в памяти"),
             ("parallel", "Параллельных задач"),
         ]:
-            f.add(k, t)
+            f.add(k, t).setMaximumWidth(400)
         self.result = label("", "muted", True)
         b.addWidget(self.result)
         b.addLayout(
